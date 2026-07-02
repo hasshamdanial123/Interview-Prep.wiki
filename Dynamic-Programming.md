@@ -1132,3 +1132,322 @@ row0 [ 7 ]  [ 5 ]  [ 2 ]   ← answer = dp[0][0] = 7 ✅
 > Core question: **"For each item — do I take it or skip it?"**
 
 ────────────────────
+
+---
+
+## 📘 Phase 2 — Knapsack DP
+
+---
+
+### What Is Knapsack DP?
+
+In Grid DP, there were **no choices** — you could only go right or down.
+
+In Knapsack DP, at every item you make a **decision**:
+
+> **"Do I take this item or skip it?"**
+
+Every knapsack problem has:
+- A **set of items**, each with a cost/value
+- A **budget or target**
+- A **choice at each item**: include it or exclude it
+
+---
+
+### 0/1 vs Unbounded
+
+| | 0/1 Knapsack | Unbounded Knapsack |
+|---|---|---|
+| **Each item used** | Once | Unlimited times |
+| **Loop direction** | Backwards | Forwards |
+
+> Backwards = can't reuse same item. Forwards = can reuse same item.
+
+---
+
+### The State Shape
+
+```
+dp[j] = best answer achievable with budget/target j
+
+At each item, ask:
+  Skip it → dp[j] stays the same
+  Take it → dp[j] = f(dp[j - cost]) + gain
+```
+
+---
+
+### 1. Partition Equal Subset Sum 🟡
+
+> [LeetCode #416](https://leetcode.com/problems/partition-equal-subset-sum/) — Medium
+
+Given array of positive integers, can you split it into two subsets with **equal sum**?
+
+```
+[1, 5, 11, 5]  →  true   ([1,5,5] and [11])
+[1, 2, 3, 5]   →  false
+```
+
+**Key insight:** If total sum is odd → impossible immediately. Otherwise, find subset summing to `total/2`.
+
+#### ❓ Why odd sum is impossible?
+
+```
+You want TWO subsets with EQUAL sum.
+If total = 11 → each half = 5.5 → impossible (integers only) ❌
+If total = 10 → each half = 5  → possible ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[j]` = can we make sum `j` using items seen so far? |
+| **Recurrence** | `dp[j] = dp[j] \|\| dp[j - nums[i]]` |
+| **Base Cases** | `dp[0] = true` · all others `false` |
+| **Answer** | `return dp[target]` where `target = sum/2` |
+
+#### ❓ Why `||` operator?
+
+```
+dp[j] is a true/false question: "can we reach sum j?"
+
+Skip item → dp[j] already true? keep it ✅
+Take item → dp[j - nums[i]] true? then j is reachable ✅
+
+Either being true is enough → OR (||)
+```
+
+#### Solution
+
+```java
+class Solution {
+    public boolean canPartition(int[] nums) {
+        int sum = 0;
+        for (int x : nums) sum += x;
+        if (sum % 2 != 0) return false;
+        int target = sum / 2;
+        boolean[] dp = new boolean[target + 1];
+        dp[0] = true;
+        for (int num : nums)
+            for (int j = target; j >= num; j--)
+                dp[j] = dp[j] || dp[j - num];
+        return dp[target];
+    }
+}
+```
+
+#### Trace — `[1, 5, 11, 5]`, target = 11
+
+```
+Start:    [T, F, F, F, F, F, F, F, F, F, F, F]
+After  1: [T, T, F, F, F, F, F, F, F, F, F, F]
+After  5: [T, T, F, F, F, T, T, F, F, F, F, F]
+After 11: [T, T, F, F, F, T, T, F, F, F, F, T] ✅
+After  5: [T, T, F, F, F, T, T, F, F, F, T, T] ✅
+```
+
+`dp[11] = true` ✅
+
+---
+
+### 2. Target Sum 🟡
+
+> [LeetCode #494](https://leetcode.com/problems/target-sum/) — Medium
+
+Assign `+` or `-` to each number. **How many ways** can you reach the target?
+
+```
+nums = [1,1,1,1,1], target = 3  →  Answer = 5
+```
+
+#### Key Differences From Partition
+
+| | Partition | Target Sum |
+|---|---|---|
+| **Question** | Can you reach target? | How many ways? |
+| **dp type** | `boolean` | `int` |
+| **Operator** | `\|\|` | `+` |
+| **Skip items?** | Yes | No — must use every number |
+| **Negative sums?** | No | Yes → offset trick |
+
+#### ❓ Why `+` instead of `||`?
+
+```
+dp[j] = COUNT of ways to reach sum j
+
+Every valid way contributes 1 more way → ADD them up
+```
+
+#### ❓ The Offset Trick — Why?
+
+Java arrays can't have negative indices:
+```
+dp[-3]  ← ❌ crashes
+```
+
+Sums can range from `-total` to `+total`. So shift everything right by `total`:
+```
+actual sum -5  →  stored at index  -5 + total
+actual sum  0  →  stored at index   0 + total
+actual sum  5  →  stored at index   5 + total
+```
+
+> Think of it as sliding a number line so everything is non-negative.
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[j]` = number of ways to reach sum `j` (with offset) |
+| **Recurrence** | `dp[j] += dp[j - num]` (assign +) `+ dp[j + num]` (assign -) |
+| **Base Cases** | `dp[total] = 1` (sum=0, stored at index total) |
+| **Answer** | `return dp[target + total]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int findTargetSumWays(int[] nums, int target) {
+        int total = 0;
+        for (int x : nums) total += x;
+        if (target > total || target < -total) return 0;
+        int size = 2 * total + 1;
+        int[] dp = new int[size];
+        dp[total] = 1;  // sum=0 at index total
+        for (int num : nums) {
+            int[] next = new int[size];
+            for (int j = 0; j < size; j++) {
+                if (dp[j] == 0) continue;
+                next[j + num] += dp[j];  // assign +
+                next[j - num] += dp[j];  // assign -
+            }
+            dp = next;
+        }
+        return dp[target + total];
+    }
+}
+```
+
+---
+
+### 3. Ones and Zeroes 🟡
+
+> [LeetCode #474](https://leetcode.com/problems/ones-and-zeroes/) — Medium
+
+You have `m` zeros and `n` ones. Find the **largest subset** of binary strings you can form within budget.
+
+```
+strs = ["10","0001","111001","1","0"],  m=5, n=3
+Answer = 4
+```
+
+#### Key Twist — Two Budgets
+
+Classic 0/1 Knapsack has **one budget** (target sum).
+This problem has **two budgets**: zeros and ones.
+
+```
+dp[j][k] = max strings pickable with j zeros and k ones budget
+```
+
+#### ❓ Why +1 in the recurrence?
+
+```
+dp[j][k] = count of strings picked.
+Taking a string gains exactly 1 more string → +1
+dp[j - zeros][k - ones] + 1  =  best with leftover budget + this string
+```
+
+#### ❓ Why loop backwards?
+
+Forwards would let you reuse the same string multiple times:
+```
+String "0" costs 1 zero.
+Forwards:  dp[1] = 1, dp[2] = dp[1]+1 = 2  ← "0" counted twice ❌
+Backwards: dp[2] reads OLD dp[1]=0, dp[1] reads OLD dp[0]=0 ✅
+```
+
+#### ❓ Why stop at `zeros`/`ones` not 0?
+
+If `j < zeros`, you can't afford this string — no point going further.
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[j][k]` = max strings using at most `j` zeros and `k` ones |
+| **Recurrence** | `dp[j][k] = max(dp[j][k], dp[j-zeros][k-ones] + 1)` |
+| **Base Cases** | all zeros (0 strings with any budget initially) |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int findMaxForm(String[] strs, int m, int n) {
+        int[][] dp = new int[m + 1][n + 1];
+        for (String s : strs) {
+            int zeros = 0, ones = 0;
+            for (char c : s.toCharArray()) {
+                if (c == '0') zeros++;
+                else ones++;
+            }
+            for (int j = m; j >= zeros; j--)
+                for (int k = n; k >= ones; k--)
+                    dp[j][k] = Math.max(dp[j][k], dp[j - zeros][k - ones] + 1);
+        }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `["0","1","10"]`, m=1, n=1
+
+```
+Start:         k=0  k=1
+         j=0 [  0    0  ]
+         j=1 [  0    0  ]
+
+After "0":     k=0  k=1
+         j=0 [  0    0  ]
+         j=1 [  1    1  ]
+
+After "1":     k=0  k=1
+         j=0 [  0    1  ]
+         j=1 [  1    2  ] ✅
+
+After "10": dp[1][1] stays 2 (taking "10" alone = 1, worse than 2)
+
+Answer = dp[1][1] = 2 ✅
+```
+
+---
+
+## 📊 0/1 Knapsack Pattern Summary
+
+> Core idea: for each item — **take it or skip it**. Loop **backwards** to prevent reuse.
+
+| Problem | dp type | Operator | Key Twist |
+|---|---|---|---|
+| Partition Equal Subset Sum | `boolean` | `\|\|` | odd sum → false immediately |
+| Target Sum | `int` | `+` | offset trick for negative sums |
+| Ones and Zeroes | `int[][]` | `max` | two budgets → 2D dp |
+
+---
+
+## ✅ Knapsack Completion Checklist
+
+- [x] Partition Equal Subset Sum
+- [x] Target Sum
+- [x] Ones and Zeroes
+- [ ] Coin Change (Unbounded)
+- [ ] Coin Change II (Unbounded)
+
+---
+
+> ## 🚀 Next Up: Unbounded Knapsack
+> Same idea — but you can use each item **unlimited times**.
+> Key change: loop **forwards** instead of backwards.
+
+────────────────────
