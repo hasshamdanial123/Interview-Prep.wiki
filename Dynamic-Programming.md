@@ -681,3 +681,454 @@ i=3: oneDigit=6 ✅  twoDigits=26 ✅  →  dp[3] = 2+1 = 3 ✅
 > Problems: Unique Paths · Minimum Path Sum · Dungeon Game
 
 ────────────────────
+
+---
+
+## 📗 Phase 2 — 2D Grid DP
+
+---
+
+### From 1D to 2D — What Actually Changes?
+
+In Phase 1, state was a **single index** along a line:
+```
+Each cell looked LEFT for its answer.
+dp[i] depends on dp[i-1], dp[i-2]
+```
+
+In Phase 2, state is a **row and column** in a grid:
+```
+Each cell looks LEFT and ABOVE for its answer.
+dp[i][j] depends on dp[i-1][j] and dp[i][j-1]
+```
+
+> ✅ The 4 Steps are **identical** — only the state shape changes.
+
+#### 1D vs 2D Comparison
+
+| | 1D DP | 2D DP |
+|---|---|---|
+| **State** | `dp[i]` | `dp[i][j]` |
+| **Depends on** | `dp[i-1]`, `dp[i-2]` | `dp[i-1][j]` (above), `dp[i][j-1]` (left) |
+| **Fill order** | Left → right | Top → bottom, left → right |
+| **Base cases** | `dp[0]`, `dp[1]` | Entire first row + entire first column |
+
+---
+
+### Bottom-Up in 2D
+
+```
+Step 1 — Fill base cases (row 0 and col 0):
+
+     col0  col1  col2
+row0 [ 1 ] [ 1 ] [ 1 ]   ← only 1 way to reach top row cells
+row1 [ 1 ] [ ? ] [ ? ]
+row2 [ 1 ] [ ? ] [ ? ]   ← only 1 way to reach left col cells
+
+Step 2 — Fill rest left→right, top→bottom:
+
+     col0  col1  col2
+row0 [ 1 ] [ 1 ] [ 1 ]
+row1 [ 1 ] [ 2 ] [ 3 ]
+row2 [ 1 ] [ 3 ] [ 6 ]
+```
+
+**Why left→right, top→bottom?**
+`dp[i][j]` needs `dp[i-1][j]` (above) and `dp[i][j-1]` (left) — both already computed. ✅
+
+---
+
+### Top-Down in 2D
+
+Start at the **answer cell**, recurse backwards, cache results.
+
+```
+solve(2,2)
+  → solve(1,2) and solve(2,1)
+       solve(1,1) needed by both → computed ONCE, cached ✅
+```
+
+#### Templates
+
+**Bottom-Up:**
+```java
+int[][] dp = new int[m][n];
+for (int j = 0; j < n; j++) dp[0][j] = baseValue;  // first row
+for (int i = 0; i < m; i++) dp[i][0] = baseValue;  // first col
+for (int i = 1; i < m; i++)
+    for (int j = 1; j < n; j++)
+        dp[i][j] = f(dp[i-1][j], dp[i][j-1]);
+return dp[m-1][n-1];
+```
+
+**Top-Down:**
+```java
+int[][] memo;
+
+int solve(int i, int j) {
+    if (i == 0 || j == 0) return baseValue;
+    if (memo[i][j] != -1) return memo[i][j];
+    memo[i][j] = solve(i-1, j) + solve(i, j-1);
+    return memo[i][j];
+}
+```
+
+---
+
+### 1. Unique Paths 🟡
+
+> [LeetCode #62](https://leetcode.com/problems/unique-paths/) — Medium
+
+Robot starts at top-left. Can only move **right** or **down**. Count unique paths to bottom-right.
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = number of unique paths to reach `(i,j)` |
+| **Recurrence** | `dp[i][j] = dp[i-1][j] + dp[i][j-1]` |
+| **Base Cases** | `dp[0][j] = 1` (entire first row) · `dp[i][0] = 1` (entire first col) |
+| **Answer** | `return dp[m-1][n-1]` |
+
+**Why first row and col = 1?**
+```
+Top row  → robot can only go RIGHT → exactly 1 way to reach each cell
+Left col → robot can only go DOWN  → exactly 1 way to reach each cell
+```
+
+#### ❓ Common Mistakes
+
+```
+❌ dp[i][j] = dp[i-1][j] + dp[j-1][i]   ← i and j swapped in second term
+✅ dp[i][j] = dp[i-1][j] + dp[i][j-1]
+
+❌ base case: only dp[0][0] = 1           ← incomplete
+✅ base case: entire first row AND col = 1
+
+❌ return dp[m][n]                         ← out of bounds
+✅ return dp[m-1][n-1]
+```
+
+#### Solution — Bottom-Up
+
+```java
+class Solution {
+    public int uniquePaths(int m, int n) {
+        int[][] dp = new int[m][n];
+        for (int j = 0; j < n; j++) dp[0][j] = 1;
+        for (int i = 0; i < m; i++) dp[i][0] = 1;
+        for (int i = 1; i < m; i++)
+            for (int j = 1; j < n; j++)
+                dp[i][j] = dp[i-1][j] + dp[i][j-1];
+        return dp[m-1][n-1];
+    }
+}
+```
+
+#### Solution — Top-Down
+
+```java
+class Solution {
+    int[][] memo;
+
+    public int uniquePaths(int m, int n) {
+        memo = new int[m][n];
+        for (int[] row : memo) Arrays.fill(row, -1);
+        return solve(m-1, n-1);
+    }
+
+    private int solve(int i, int j) {
+        if (i == 0 || j == 0) return 1;
+        if (memo[i][j] != -1) return memo[i][j];
+        memo[i][j] = solve(i-1, j) + solve(i, j-1);
+        return memo[i][j];
+    }
+}
+```
+
+#### Trace — m=3, n=3
+```
+     col0  col1  col2
+row0 [ 1 ] [ 1 ] [ 1 ]
+row1 [ 1 ] [ 2 ] [ 3 ]
+row2 [ 1 ] [ 3 ] [ 6 ] ✅
+```
+
+---
+
+### 2. Minimum Path Sum 🟡
+
+> [LeetCode #64](https://leetcode.com/problems/minimum-path-sum/) — Medium
+
+Grid of non-negative numbers. Find path from top-left to bottom-right with **minimum sum**. Can only move right or down.
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = minimum cost to reach cell `(i,j)` |
+| **Recurrence** | `dp[i][j] = min(dp[i-1][j], dp[i][j-1]) + grid[i][j]` |
+| **Base Cases** | `dp[i][0]` = accumulate down · `dp[0][j]` = accumulate right |
+| **Answer** | `return dp[m-1][n-1]` |
+
+#### Unique Paths vs Min Path Sum
+
+| | Unique Paths | Min Path Sum |
+|---|---|---|
+| **Operator** | Add both (count all paths) | Min of both + current cost |
+| **Recurrence** | `dp[i-1][j] + dp[i][j-1]` | `min(dp[i-1][j], dp[i][j-1]) + grid[i][j]` |
+
+#### ❓ Key Detail — Base Cases Must Accumulate
+
+```
+❌ dp[i][0] = grid[i][0]              ← just copying, ignores cost to get here
+✅ dp[i][0] = dp[i-1][0] + grid[i][0] ← accumulate going down
+✅ dp[0][j] = dp[0][j-1] + grid[0][j] ← accumulate going right
+```
+
+#### Solution — Bottom-Up
+
+```java
+class Solution {
+    public int minPathSum(int[][] grid) {
+        int m = grid.length, n = grid[0].length;
+        int[][] dp = new int[m][n];
+        dp[0][0] = grid[0][0];
+        for (int i = 1; i < m; i++) dp[i][0] = dp[i-1][0] + grid[i][0];
+        for (int j = 1; j < n; j++) dp[0][j] = dp[0][j-1] + grid[0][j];
+        for (int i = 1; i < m; i++)
+            for (int j = 1; j < n; j++)
+                dp[i][j] = Math.min(dp[i-1][j], dp[i][j-1]) + grid[i][j];
+        return dp[m-1][n-1];
+    }
+}
+```
+
+#### Solution — Top-Down
+
+```java
+class Solution {
+    int[][] memo;
+    int[][] grid;
+
+    public int minPathSum(int[][] grid) {
+        this.grid = grid;
+        int m = grid.length, n = grid[0].length;
+        memo = new int[m][n];
+        for (int[] row : memo) Arrays.fill(row, -1);
+        return solve(m-1, n-1);
+    }
+
+    private int solve(int i, int j) {
+        if (i == 0 && j == 0) return grid[0][0];
+        if (memo[i][j] != -1) return memo[i][j];
+        if (i == 0)      memo[i][j] = grid[i][j] + solve(i, j-1);
+        else if (j == 0) memo[i][j] = grid[i][j] + solve(i-1, j);
+        else             memo[i][j] = grid[i][j] + Math.min(solve(i-1, j), solve(i, j-1));
+        return memo[i][j];
+    }
+}
+```
+
+#### Trace — grid = [[1,3,1],[1,5,1],[4,2,1]]
+```
+     col0  col1  col2
+row0 [ 1 ] [ 4 ] [ 5 ]
+row1 [ 2 ] [ 7 ] [ 6 ]
+row2 [ 6 ] [ 8 ] [ 7 ] ✅
+```
+
+---
+
+### 3. Unique Paths II 🟡
+
+> [LeetCode #63](https://leetcode.com/problems/unique-paths-ii/) — Medium
+
+Same as Unique Paths but some cells have **obstacles** (`1` = obstacle, `0` = free).
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = number of unique paths to reach `(i,j)` |
+| **Recurrence** | if `grid[i][j]==1` → `dp[i][j]=0` · else → `dp[i][j] = dp[i-1][j] + dp[i][j-1]` |
+| **Base Cases** | 1s along first row/col **until first obstacle** — then 0s for the rest |
+| **Answer** | `return dp[m-1][n-1]` |
+
+#### ❓ Key Detail — Obstacles in Base Cases
+
+```
+grid row 0 = [0, 0, 1, 0]
+dp   row 0 = [1, 1, 0, 0]  ← obstacle blocks ALL cells after it
+
+Once blocked, every cell after = 0
+because there is NO way around it.
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int uniquePathsWithObstacles(int[][] grid) {
+        int m = grid.length, n = grid[0].length;
+        int[][] dp = new int[m][n];
+        for (int i = 0; i < m; i++) {
+            if (grid[i][0] == 1) break;
+            dp[i][0] = 1;
+        }
+        for (int j = 0; j < n; j++) {
+            if (grid[0][j] == 1) break;
+            dp[0][j] = 1;
+        }
+        for (int i = 1; i < m; i++)
+            for (int j = 1; j < n; j++)
+                if (grid[i][j] != 1)
+                    dp[i][j] = dp[i-1][j] + dp[i][j-1];
+        return dp[m-1][n-1];
+    }
+}
+```
+
+#### Trace — grid = [[0,0,0],[0,1,0],[0,0,0]]
+```
+     col0  col1  col2
+row0 [ 1 ] [ 1 ] [ 1 ]
+row1 [ 1 ] [ 0 ] [ 1 ]   ← obstacle at (1,1)
+row2 [ 1 ] [ 1 ] [ 2 ] ✅
+```
+
+---
+
+### 4. Dungeon Game 🔴
+
+> [LeetCode #174](https://leetcode.com/problems/dungeon-game/) — Hard
+
+Knight starts at top-left, rescues princess at bottom-right.
+Negative cells = lose health · Positive cells = gain health.
+Knight must have **at least 1 health at all times**.
+Find **minimum initial health** needed.
+
+#### ⚠️ Why Forward DP Fails
+
+> **Q:** Can't we define `dp[i][j]` = min health to reach `(i,j)` going forward?
+
+**A:** No — here's exactly why:
+
+```
+At cell (0,0) you cannot know which path is better
+without knowing what health you'll NEED in the future.
+
+A path with high total sum might drop to 0 midway → invalid ❌
+A path with lower total sum might never drop below 1 → valid ✅
+
+Forward DP knows the PAST.
+This problem requires knowing the FUTURE.
+```
+
+#### 💡 Key Insight — Go Backwards
+
+> `dp[i][j]` = minimum health needed **entering** cell `(i,j)` to survive the rest of the journey.
+
+Starting from the last cell and working backwards, at each cell you already know what health you'll need next — so every decision is fully informed.
+
+#### ❓ Common Question — Why `max(1, ...)`?
+
+> **Q:** Why do we take `max(1, ...)` in the formula?
+
+**A:** The knight **dies if health reaches 0 or below** — even if the next cell gives +1000 health:
+
+```
+Cell gives +1000, next cell needs 3 health:
+  math says: 3 - 1000 = -7  ← "need -7 health" — impossible!
+  max(1, -7) = 1             ← just need to be alive ✅
+
+Cell takes -5, next cell needs 3 health:
+  math says: 3 - (-5) = 8   ← need 8 health
+  max(1, 8) = 8              ✅
+```
+
+> 💡 `max(1, ...)` = the game rule: **you can never need less than 1 health to enter any cell.**
+
+#### Forward vs Backward DP
+
+| | Forward DP | Backward DP |
+|---|---|---|
+| **State** | min health to reach `(i,j)` | min health needed at `(i,j)` |
+| **Knows** | the past ✅ | the future ✅ |
+| **Works?** | ❌ | ✅ |
+| **Direction** | top-left → bottom-right | bottom-right → top-left |
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = min health needed entering `(i,j)` to survive |
+| **Recurrence** | `dp[i][j] = max(1, min(dp[i+1][j], dp[i][j+1]) - grid[i][j])` |
+| **Base Case** | `dp[m-1][n-1] = max(1, 1 - grid[m-1][n-1])` |
+| **Iteration** | Bottom-right → top-left |
+| **Answer** | `return dp[0][0]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int calculateMinimumHP(int[][] grid) {
+        int m = grid.length, n = grid[0].length;
+        int[][] dp = new int[m][n];
+
+        dp[m-1][n-1] = Math.max(1, 1 - grid[m-1][n-1]);
+
+        for (int i = m-2; i >= 0; i--)
+            dp[i][n-1] = Math.max(1, dp[i+1][n-1] - grid[i][n-1]);
+
+        for (int j = n-2; j >= 0; j--)
+            dp[m-1][j] = Math.max(1, dp[m-1][j+1] - grid[m-1][j]);
+
+        for (int i = m-2; i >= 0; i--)
+            for (int j = n-2; j >= 0; j--) {
+                int best = Math.min(dp[i+1][j], dp[i][j+1]);
+                dp[i][j] = Math.max(1, best - grid[i][j]);
+            }
+        return dp[0][0];
+    }
+}
+```
+
+#### Trace — grid = [[-2,-3,3],[-5,-10,1],[10,30,-5]]
+```
+     col0   col1   col2
+row2 [ 1 ]  [ 1 ]  [ 6 ]   ← base cases
+row1 [ 6 ]  [ 11]  [ 5 ]
+row0 [ 7 ]  [ 5 ]  [ 2 ]   ← answer = dp[0][0] = 7 ✅
+```
+
+---
+
+## 📊 Phase 2 Pattern Summary
+
+> All 2D Grid DP problems follow: `dp[i][j] = f( dp[i-1][j], dp[i][j-1], grid[i][j] )`
+> **Exception:** Dungeon Game goes **backwards** using `dp[i+1][j]` and `dp[i][j+1]`.
+
+| Problem | Recurrence | Direction |
+|---|---|---|
+| Unique Paths | `dp[i-1][j] + dp[i][j-1]` | Top-left → bottom-right |
+| Min Path Sum | `min(dp[i-1][j], dp[i][j-1]) + grid[i][j]` | Top-left → bottom-right |
+| Unique Paths II | same + obstacle check | Top-left → bottom-right |
+| Dungeon Game | `max(1, min(dp[i+1][j], dp[i][j+1]) - grid[i][j])` | **Bottom-right → top-left** |
+
+---
+
+## ✅ Phase 2 Completion Checklist
+
+- [x] Unique Paths
+- [x] Minimum Path Sum
+- [x] Unique Paths II
+- [x] Dungeon Game
+
+---
+
+> ## 🚀 Next Up: Phase 2 — Knapsack DP
+> The most important DP pattern in interviews.
+> Core question: **"For each item — do I take it or skip it?"**
+
+────────────────────
