@@ -1451,3 +1451,187 @@ Answer = dp[1][1] = 2 ✅
 > Key change: loop **forwards** instead of backwards.
 
 ────────────────────
+
+---
+
+## 🪙 Phase 2 — Unbounded Knapsack
+
+---
+
+### What Is Unbounded Knapsack?
+
+Same as 0/1 Knapsack — but each item can be used **unlimited times**.
+
+| | 0/1 Knapsack | Unbounded Knapsack |
+|---|---|---|
+| **Each item used** | Once | Unlimited times |
+| **Loop direction** | Backwards | Forwards |
+| **Why?** | Backwards prevents reuse | Forwards allows reuse |
+
+---
+
+### Why Forwards Allows Reuse
+
+```
+Coin = 1, amount = 3
+
+Forwards:
+j=1: dp[1] = dp[0] + 1 = 1   ← used coin 1 once
+j=2: dp[2] = dp[1] + 1 = 2   ← dp[1] already updated → reused coin 1 ✅
+j=3: dp[3] = dp[2] + 1 = 3   ← reused again ✅
+
+Backwards would read OLD dp[1]=∞ → can't reuse ❌
+```
+
+---
+
+### 1. Coin Change 🟡
+
+> [LeetCode #322](https://leetcode.com/problems/coin-change/) — Medium
+
+Find **minimum number of coins** to make amount. Each coin usable unlimited times.
+
+```
+coins = [1, 5, 10],  amount = 11  →  Answer = 2  (10+1)
+```
+
+#### ❓ Why `amount+1` as infinity?
+
+```
+Worst case: all 1s → exactly 'amount' coins needed
+So amount+1 is safely impossible — avoids Integer.MAX_VALUE overflow
+```
+
+#### ❓ Why `dp[0] = 0`?
+
+```
+0 coins needed to make amount 0 (do nothing)
+dp[0] acts as the seed — everything builds from it
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[j]` = minimum coins to make amount `j` |
+| **Recurrence** | `dp[j] = min(dp[j], dp[j - coin] + 1)` |
+| **Base Cases** | `dp[0] = 0` · all others = `amount+1` (infinity) |
+| **Answer** | `dp[amount] > amount ? -1 : dp[amount]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int coinChange(int[] coins, int amount) {
+        int[] dp = new int[amount + 1];
+        Arrays.fill(dp, amount + 1);
+        dp[0] = 0;
+        for (int coin : coins)
+            for (int j = coin; j <= amount; j++)
+                dp[j] = Math.min(dp[j], dp[j - coin] + 1);
+        return dp[amount] > amount ? -1 : dp[amount];
+    }
+}
+```
+
+#### Trace — `coins=[1,5,10]`, `amount=11`
+
+```
+After coin 1:  [0,1,2,3,4,5,6,7,8,9,10,11]
+After coin 5:  [0,1,2,3,4,1,2,3,4,5, 2, 3]
+After coin 10: [0,1,2,3,4,1,2,3,4,5, 1, 2] ✅
+
+dp[11] = 2  (10 + 1) ✅
+```
+
+---
+
+### 2. Coin Change II 🟡
+
+> [LeetCode #518](https://leetcode.com/problems/coin-change-ii/) — Medium
+
+Count the **number of ways** to make amount. Each coin usable unlimited times.
+
+```
+coins = [1, 2, 5],  amount = 5  →  Answer = 4
+Ways: 5 | 2+2+1 | 2+1+1+1 | 1+1+1+1+1
+```
+
+#### Key Difference From Coin Change
+
+| | Coin Change | Coin Change II |
+|---|---|---|
+| **Question** | minimum coins | how many ways |
+| **Operator** | `min` | `+=` |
+| **Base case** | `dp[0]=0`, rest `∞` | `dp[0]=1` |
+
+#### ❓ Why `+=` not `=`?
+
+```
+Multiple coins contribute ways to the same amount:
+coin 1 → dp[2] += dp[1] = 1 way   (1+1)
+coin 2 → dp[2] += dp[0] = 1 way   (2)
+total     dp[2] = 2 ways ✅
+
+= would overwrite, losing previously found ways ❌
+```
+
+#### ❓ Why `dp[0] = 1`?
+
+```
+There is exactly 1 way to make amount 0 — use nothing.
+This seeds all other counts correctly.
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[j]` = number of ways to make amount `j` |
+| **Recurrence** | `dp[j] += dp[j - coin]` |
+| **Base Cases** | `dp[0] = 1` · all others `0` |
+| **Answer** | `return dp[amount]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int change(int amount, int[] coins) {
+        int[] dp = new int[amount + 1];
+        dp[0] = 1;
+        for (int coin : coins)
+            for (int j = coin; j <= amount; j++)
+                dp[j] += dp[j - coin];
+        return dp[amount];
+    }
+}
+```
+
+#### Trace — `coins=[1,2,5]`, `amount=5`
+
+```
+Start:        [1, 0, 0, 0, 0, 0]
+After coin 1: [1, 1, 1, 1, 1, 1]
+After coin 2: [1, 1, 2, 2, 3, 3]
+After coin 5: [1, 1, 2, 2, 3, 4] ✅
+
+dp[5] = 4 ✅
+```
+
+---
+
+## 📊 Unbounded Knapsack Pattern Summary
+
+| Problem | Operator | Base Case | Key Idea |
+|---|---|---|---|
+| Coin Change | `min` | `dp[0]=0`, rest `∞` | fewest coins |
+| Coin Change II | `+=` | `dp[0]=1` | count all ways |
+
+---
+
+## ✅ Unbounded Knapsack Completion Checklist
+
+- [x] Coin Change
+- [x] Coin Change II
+
+---
