@@ -2066,3 +2066,413 @@ deletions = (3-2) + (3-2) = 2 ✅
 - [x] Edit Distance
 - [x] Longest Common Substring
 - [x] Delete Operations for Two Strings
+
+
+---
+
+## 🎯 Phase 2 — Interval DP
+
+---
+
+### What Is Interval DP?
+
+All previous patterns moved in **one direction** — left to right, top to bottom.
+
+Interval DP solves problems on **ranges** `[i,j]` by splitting them into smaller ranges.
+
+> Core question: **"Where do I split this interval?"**
+
+---
+
+### Why Do We Need A New Pattern?
+
+In all previous patterns, subproblems were **prefixes**:
+```
+dp[i]    = answer for first i elements
+dp[i][j] = answer for first i chars of s1 and first j chars of s2
+```
+
+Some problems don't care about prefixes — they care about **arbitrary ranges**:
+```
+"What's the best way to handle elements 3 to 7?"
+"What's the best way to handle elements 2 to 9?"
+```
+
+These can't be solved with prefix DP because the answer for `[3,7]` comes from splitting `[3,7]` — not from `[0,6]`.
+
+---
+
+### The Core Idea
+
+```
+dp[i][j] = best answer for range [i,j]
+
+Try every split point k between i and j:
+  dp[i][j] = best of all splits
+            = best( dp[i][k] + dp[k+1][j] + cost(i,k,j) )
+```
+
+---
+
+### Why Fill By Length Not Row By Row?
+
+`dp[i][j]` needs **smaller ranges** already solved.
+
+**Row by row fails:**
+```
+i=0: dp[0][0], dp[0][1], dp[0][2], dp[0][3]
+
+When computing dp[0][3], you need:
+  dp[0][0] + dp[1][3]  ← dp[1][3] NOT computed yet! ❌
+  dp[0][1] + dp[2][3]  ← dp[2][3] NOT computed yet! ❌
+```
+
+**Length by length works:**
+```
+Length 1: dp[0][0], dp[1][1], dp[2][2], dp[3][3]
+Length 2: dp[0][1], dp[1][2], dp[2][3]
+Length 3: dp[0][2], dp[1][3]
+Length 4: dp[0][3]  ← all smaller ranges already done ✅
+```
+
+> Fill smaller ranges first → all dependencies guaranteed ready.
+
+---
+
+### Why Can't We Use 1D DP?
+
+1D DP only represents **prefixes** — one dimension. It can't store both the start AND end of an arbitrary range:
+
+```
+dp[i] can't express "best answer for range [2,5]"
+dp[i][j] can ✅
+```
+
+---
+
+### The Template
+
+```java
+for (int len = 2; len <= n; len++) {          // increasing length
+    for (int i = 1; i <= n - len + 1; i++) {  // start of range
+        int j = i + len - 1;                   // end of range
+        dp[i][j] = worst_value;
+        for (int k = i; k < j; k++) {          // try every split
+            dp[i][j] = best(dp[i][j], dp[i][k] + dp[k+1][j] + cost(i,k,j));
+        }
+    }
+}
+return dp[1][n];
+```
+
+**Understanding each loop:**
+```
+len    → current range length (2 to n)
+i      → start of range (1 to n-len+1, stops early to prevent out of bounds)
+j      → end of range = i + len - 1
+k      → split point, tries every position in [i,j]
+```
+
+---
+
+### 1. Burst Balloons 🔴
+
+> [LeetCode #312](https://leetcode.com/problems/burst-balloons/) — Hard
+
+Burst balloon `i` to get `nums[i-1] × nums[i] × nums[i+1]` coins.
+Burst all balloons for **maximum coins**.
+
+```
+nums = [3,1,5,8]
+Burst 1→15, Burst 5→120, Burst 3→24, Burst 8→8
+Total = 167
+```
+
+#### ❓ Why Think "Last Burst" Not "First Burst"?
+
+**First burst** — neighbours keep changing:
+```
+Burst k first:
+  Left neighbour = nums[k-1]  → gets burst later → changes ❌
+  Right neighbour = nums[k+1] → gets burst later → changes ❌
+  Can't predict what neighbours will be ❌
+```
+
+**Last burst** — neighbours are fixed:
+```
+Burst k last in [i,j]:
+  Everything inside [i,k-1] and [k+1,j] already gone
+  Left neighbour = nums[i-1]  (range boundary, never changes) ✅
+  Right neighbour = nums[j+1] (range boundary, never changes) ✅
+```
+
+> "Last burst" makes subproblems **independent and predictable**. ✅
+
+#### ❓ Why Pad With 1s?
+
+```
+Edge balloons have no left/right neighbour.
+Padding with 1 means: multiplying by 1 = no effect.
+Simplifies code — no special edge case handling needed.
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = max coins bursting all balloons in range `[i,j]` |
+| **Recurrence** | `dp[i][j] = max(dp[i][k-1] + dp[k+1][j] + arr[i-1]*arr[k]*arr[j+1])` |
+| **Base Cases** | all zeros (single balloon handled by recurrence) |
+| **Answer** | `return dp[1][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int maxCoins(int[] nums) {
+        int n = nums.length;
+        int[] arr = new int[n + 2];
+        arr[0] = 1; arr[n+1] = 1;
+        for (int i = 0; i < n; i++) arr[i+1] = nums[i];
+
+        int[][] dp = new int[n + 2][n + 2];
+
+        for (int len = 1; len <= n; len++) {
+            for (int i = 1; i <= n - len + 1; i++) {
+                int j = i + len - 1;
+                for (int k = i; k <= j; k++) {
+                    int coins = arr[i-1] * arr[k] * arr[j+1];
+                    dp[i][j] = Math.max(dp[i][j],
+                                dp[i][k-1] + dp[k+1][j] + coins);
+                }
+            }
+        }
+        return dp[1][n];
+    }
+}
+```
+
+#### Every Line Explained
+
+```
+arr[i-1]              → left boundary of current range
+arr[k]                → balloon k (burst last)
+arr[j+1]              → right boundary of current range
+dp[i][k-1]            → best coins from left subrange [i, k-1]
+dp[k+1][j]            → best coins from right subrange [k+1, j]
+dp[i][k-1]+dp[k+1][j]+coins → total if k is burst last
+Math.max(...)         → keep best split found so far
+```
+
+---
+
+### 2. Matrix Chain Multiplication 🟡
+
+> Classic interview problem.
+
+Multiplying matrices in different orders gives different costs. Find **minimum cost**.
+
+```
+A(10×30), B(30×5), C(5×60)
+
+(A×B)×C = 1500 + 3000 = 4500  ✅
+A×(B×C) = 9000 + 18000 = 27000 ❌
+```
+
+#### Input Format
+
+```
+dims = [10, 30, 5, 60]
+Matrix i has dimensions dims[i-1] × dims[i]
+```
+
+#### ❓ Why Is This Interval DP?
+
+```
+Multiplying matrices i to j = split at k:
+  [i...k] × [k+1...j]
+  Cost = cost of left + cost of right + cost of combining
+       = dp[i][k] + dp[k+1][j] + dims[i-1]*dims[k]*dims[j]
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = min cost to multiply matrices `i` to `j` |
+| **Recurrence** | `dp[i][j] = min(dp[i][k] + dp[k+1][j] + dims[i-1]*dims[k]*dims[j])` |
+| **Base Cases** | `dp[i][i] = 0` (single matrix costs nothing) |
+| **Answer** | `return dp[1][n]` |
+
+#### Solution
+
+```java
+int matrixChain(int[] dims) {
+    int n = dims.length - 1;
+    int[][] dp = new int[n + 1][n + 1];
+
+    for (int len = 2; len <= n; len++) {
+        for (int i = 1; i <= n - len + 1; i++) {
+            int j = i + len - 1;
+            dp[i][j] = Integer.MAX_VALUE;
+            for (int k = i; k < j; k++) {
+                int cost = dp[i][k] + dp[k+1][j]
+                         + dims[i-1] * dims[k] * dims[j];
+                dp[i][j] = Math.min(dp[i][j], cost);
+            }
+        }
+    }
+    return dp[1][n];
+}
+```
+
+#### Trace — `dims=[2,3,4,5]`
+
+```
+Length 1: dp[1][1]=0, dp[2][2]=0, dp[3][3]=0
+
+Length 2:
+dp[1][2]: k=1 → 0+0+2×3×4=24
+dp[2][3]: k=2 → 0+0+3×4×5=60
+
+Length 3:
+dp[1][3]: k=1 → 0+60+2×3×5=90
+          k=2 → 24+0+2×4×5=64
+          min = 64 ✅
+```
+
+---
+
+### 3. Palindrome Partitioning II 🔴
+
+> [LeetCode #132](https://leetcode.com/problems/palindrome-partitioning-ii/) — Hard
+
+Find **minimum cuts** so every part is a palindrome.
+
+```
+s = "aab"  →  "aa|b"  →  1 cut ✅
+```
+
+#### Two-Part Solution
+
+**Part 1** — precompute palindromes:
+```
+isPalin[i][j] = true if s[i..j] is a palindrome
+```
+
+**Part 2** — minimum cuts:
+```
+dp[i] = minimum cuts for s[0..i]
+```
+
+#### ❓ Why Precompute Palindromes?
+
+We check "is s[j..i] a palindrome?" thousands of times during Part 2.
+Precomputing once is far faster than rechecking every time.
+
+#### ❓ How isPalin Works
+
+```
+s[i..j] is palindrome if:
+  outer chars match: s[i] == s[j]
+  AND inner part: isPalin[i+1][j-1]
+
+Special: length 1 or 2 → no inner to check (j-i <= 2)
+Fill i backwards because isPalin[i][j] needs isPalin[i+1][j-1]
+```
+
+#### ❓ How dp[i] Works
+
+```
+At position i, try every possible last piece s[j..i]:
+  If isPalin[j][i]:
+    If j==0: dp[i]=0 (whole s[0..i] is palindrome)
+    Else:    dp[i] = min(dp[i], dp[j-1]+1)
+
+dp[j-1] = cuts for everything before j
++1      = one cut before j
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i]` = min cuts for `s[0..i]` |
+| **Recurrence** | if `isPalin[j][i]`: `dp[i] = min(dp[i], dp[j-1]+1)` |
+| **Base Cases** | `dp[i]=0` if `isPalin[0][i]` (whole prefix is palindrome) |
+| **Answer** | `return dp[n-1]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int minCut(String s) {
+        int n = s.length();
+
+        // Part 1: precompute palindromes
+        boolean[][] isPalin = new boolean[n][n];
+        for (int i = n-1; i >= 0; i--)
+            for (int j = i; j < n; j++)
+                if (s.charAt(i) == s.charAt(j) && (j-i <= 2 || isPalin[i+1][j-1]))
+                    isPalin[i][j] = true;
+
+        // Part 2: minimum cuts
+        int[] dp = new int[n];
+        for (int i = 0; i < n; i++) {
+            if (isPalin[0][i]) {
+                dp[i] = 0;
+            } else {
+                dp[i] = Integer.MAX_VALUE;
+                for (int j = 1; j <= i; j++)
+                    if (isPalin[j][i])
+                        dp[i] = Math.min(dp[i], dp[j-1] + 1);
+            }
+        }
+        return dp[n-1];
+    }
+}
+```
+
+#### Trace — `s="aab"`
+
+```
+isPalin:
+  [0][0]=T  [1][1]=T  [2][2]=T
+  [0][1]=T  [1][2]=F
+  [0][2]=F
+
+dp:
+  i=0: isPalin[0][0]=T → dp[0]=0
+  i=1: isPalin[0][1]=T → dp[1]=0
+  i=2: isPalin[0][2]=F → try splits
+    j=2: isPalin[2][2]=T → dp[1]+1=1
+  dp[2] = 1 ✅
+```
+
+---
+
+## 📊 Interval DP Pattern Summary
+
+> Fill by **increasing length**. At each range `[i,j]`, try every split point `k`.
+
+| Problem | Split Cost | Goal | Answer |
+|---|---|---|---|
+| Burst Balloons | `arr[i-1]*arr[k]*arr[j+1]` | `max` | `dp[1][n]` |
+| Matrix Chain | `dims[i-1]*dims[k]*dims[j]` | `min` | `dp[1][n]` |
+| Palindrome Partition | palindrome check | `min cuts` | `dp[n-1]` |
+
+---
+
+## ✅ Interval DP Completion Checklist
+
+- [x] Burst Balloons
+- [x] Matrix Chain Multiplication
+- [x] Palindrome Partitioning II
+
+---
+
+> ## 🚀 Next Up: State Machine DP
+> Model problems as states with transitions between them.
+> Core question: **"What state am I in, and how do I transition?"**
+
+────────────────────
