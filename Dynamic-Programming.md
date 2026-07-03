@@ -1635,3 +1635,434 @@ dp[5] = 4 ✅
 - [x] Coin Change II
 
 ---
+
+---
+
+## 🔤 Phase 2 — LCS / Edit Distance
+
+---
+
+### What Is This Pattern?
+
+All previous patterns had **one string or array**.
+Now we have **two strings** and compare them character by character.
+
+> Core question: **"How similar are these two strings?"**
+
+---
+
+### Why 2D DP For Two Strings?
+
+#### Why can't we use 1D?
+
+In 1D problems (Coin Change, House Robber), one thing changed — position or amount.
+
+Here **two things change simultaneously**:
+```
+"abc" vs "ac"
+
+After reading 'a' from s1 and 'a' from s2 → one state
+After reading 'ab' from s1 and 'a' from s2 → different state
+After reading 'a' from s1 and 'ac' from s2 → yet another state
+```
+
+> Two independent variables = two dimensions ✅
+
+#### The State Shape
+
+```
+dp[i][j] = answer considering first i characters of s1
+                              and first j characters of s2
+```
+
+This creates a 2D table:
+- Rows = characters of s1 (+ empty string at row 0)
+- Cols = characters of s2 (+ empty string at col 0)
+
+#### The Key Decision At Every Cell
+
+At `dp[i][j]` you look at `s1[i-1]` and `s2[j-1]`:
+
+```
+Do the characters MATCH?
+
+YES → dp[i][j] builds on dp[i-1][j-1]  (both chars consumed)
+NO  → dp[i][j] builds on some combination of:
+        dp[i-1][j]    (skip char in s1)
+        dp[i][j-1]    (skip char in s2)
+        dp[i-1][j-1]  (replace — Edit Distance only)
+```
+
+#### Why Top-Left → Bottom-Right Fill Order?
+
+```
+dp[i][j] needs:
+  dp[i-1][j-1]  ← above-left  ✅ already done
+  dp[i-1][j]    ← above       ✅ already done
+  dp[i][j-1]    ← left        ✅ already done
+```
+
+All dependencies already filled when we reach `dp[i][j]`. ✅
+
+#### Why Does Match/No-Match Work?
+
+```
+MATCH case:
+  The matched characters WILL be in the answer.
+  Problem reduces to: solve(i-1, j-1) + benefit
+
+NO MATCH case:
+  At least one character is NOT contributing.
+  Try skipping each one, take the better result.
+  We never throw away a valid answer → guaranteed optimal ✅
+```
+
+---
+
+### 1. Longest Common Subsequence (LCS) 🟡
+
+> [LeetCode #1143](https://leetcode.com/problems/longest-common-subsequence/) — Medium
+
+Find the **length of the longest common subsequence** of two strings.
+
+```
+s1 = "abcde",  s2 = "ace"
+LCS = "ace" → length 3
+```
+
+> **Subsequence** = characters in order but NOT necessarily adjacent.
+> `ace` appears in `abcde`: a → b → **c** → d → **e** ✅
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = LCS length of first `i` chars of s1 and first `j` chars of s2 |
+| **Recurrence** | match → `dp[i-1][j-1] + 1` · no match → `max(dp[i-1][j], dp[i][j-1])` |
+| **Base Cases** | `dp[0][j] = 0` · `dp[i][0] = 0` (empty string has LCS 0) |
+| **Answer** | `return dp[m][n]` |
+
+#### ❓ Why Two Separate Cases?
+
+```
+MATCH → both chars consumed together → look diagonally back + 1
+NO MATCH → one char is useless → skip it, take the better option
+
+Can't combine:
+  If chars match, dp[i-1][j-1]+1 ≥ max(dp[i-1][j], dp[i][j-1]) always
+  If chars don't match, dp[i-1][j-1]+1 would be WRONG (didn't match!)
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int longestCommonSubsequence(String s1, String s2) {
+        int m = s1.length(), n = s2.length();
+        int[][] dp = new int[m + 1][n + 1];
+
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++)
+                if (s1.charAt(i-1) == s2.charAt(j-1))
+                    dp[i][j] = dp[i-1][j-1] + 1;
+                else
+                    dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s1="abcde"`, `s2="ace"`
+
+```
+     ""   a    c    e
+""  [ 0   0    0    0 ]
+a   [ 0   1    1    1 ]
+b   [ 0   1    1    1 ]
+c   [ 0   1    2    2 ]
+d   [ 0   1    2    2 ]
+e   [ 0   1    2    3 ] ✅
+
+(a,a) match → dp[1][1] = dp[0][0] + 1 = 1
+(c,c) match → dp[3][2] = dp[2][1] + 1 = 2
+(e,e) match → dp[5][3] = dp[4][2] + 1 = 3 ✅
+```
+
+---
+
+### 2. Edit Distance 🔴
+
+> [LeetCode #72](https://leetcode.com/problems/edit-distance/) — Hard
+
+Find the **minimum number of operations** to convert s1 into s2.
+
+Allowed operations: **Insert · Delete · Replace** (each costs 1)
+
+```
+s1 = "horse",  s2 = "ros"
+
+horse → rorse  (replace h→r)
+rorse → rose   (delete r)
+rose  → ros    (delete e)
+
+Answer = 3
+```
+
+#### ❓ Why Match Costs 0?
+
+```
+If s1[i] == s2[j], the characters are already equal.
+No operation needed → just inherit dp[i-1][j-1], no extra cost.
+```
+
+#### ❓ Why 3 Options On Mismatch?
+
+At `dp[i][j]` when `s1[i] ≠ s2[j]`, you have exactly 3 fixes:
+
+```
+DELETE s1[i]:
+  Remove this char from s1, solve dp[i-1][j] + 1
+
+INSERT s2[j] into s1:
+  We've matched s2[j], still need to convert s1[i] into s2[j-1]
+  → dp[i][j-1] + 1
+
+REPLACE s1[i] with s2[j]:
+  Both last chars now match, reduces to dp[i-1][j-1] + 1
+
+Take minimum of all three — pick cheapest operation.
+```
+
+#### ❓ Why Base Cases dp[i][0]=i and dp[0][j]=j?
+
+```
+dp[i][0] = convert first i chars of s1 into EMPTY string
+         = DELETE all i characters = i operations
+
+dp[0][j] = convert EMPTY string into first j chars of s2
+         = INSERT all j characters = j operations
+
+Example:
+dp[3][0] = 3   "abc" → "" = delete a, b, c
+dp[0][3] = 3   "" → "abc" = insert a, b, c
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = min operations to convert first `i` chars of s1 to first `j` chars of s2 |
+| **Recurrence** | match → `dp[i-1][j-1]` · no match → `1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])` |
+| **Base Cases** | `dp[i][0] = i` · `dp[0][j] = j` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int minDistance(String s1, String s2) {
+        int m = s1.length(), n = s2.length();
+        int[][] dp = new int[m + 1][n + 1];
+
+        for (int i = 0; i <= m; i++) dp[i][0] = i;
+        for (int j = 0; j <= n; j++) dp[0][j] = j;
+
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++)
+                if (s1.charAt(i-1) == s2.charAt(j-1))
+                    dp[i][j] = dp[i-1][j-1];
+                else
+                    dp[i][j] = 1 + Math.min(dp[i-1][j-1],
+                                   Math.min(dp[i-1][j],
+                                            dp[i][j-1]));
+
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s1="horse"`, `s2="ros"`
+
+```
+      ""   r    o    s
+""  [  0   1    2    3 ]
+h   [  1   1    2    3 ]
+o   [  2   2    1    2 ]
+r   [  3   2    2    2 ]
+s   [  4   3    3    2 ]
+e   [  5   4    4    3 ] ✅
+
+Key cells:
+(o,o) match  → dp[2][2] = dp[1][1] = 1   (free!)
+(r,r) match  → dp[3][1] = dp[2][0] = 2   (free!)
+(s,s) match  → dp[4][3] = dp[3][2] = 2   (free!)
+(e,s) no match → 1 + min(2, 3, 2) = 3    ✅
+```
+
+---
+
+### 3. Longest Common Substring 🟡
+
+> Classic interview problem — foundation for many string problems.
+
+#### ❓ Subsequence vs Substring
+
+```
+s1 = "abcde",  s2 = "abce"
+
+Subsequence: characters in ORDER, gaps allowed
+  LCS = "abce" → length 4  (skip 'd' from s1) ✅
+
+Substring: characters must be ADJACENT and continuous
+  Longest Common Substring = "abc" → length 3
+  ("abce" fails — 'e' not adjacent to 'c' in s1) ❌
+```
+
+#### What Changes From LCS?
+
+```
+LCS (no match):        dp[i][j] = max(dp[i-1][j], dp[i][j-1])
+                       ↑ carry forward best seen so far
+
+Substring (no match):  dp[i][j] = 0
+                       ↑ reset! substring must be continuous
+```
+
+#### ❓ Why Answer = Max In Table, Not dp[m][n]?
+
+```
+The longest substring can END anywhere — not necessarily at last chars.
+
+s1 = "abcx",  s2 = "abcy"
+dp[4][4] = 0  (x≠y → reset)
+dp[3][3] = 3  ("abc") ← real answer is here ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = length of common substring **ending** at s1[i] and s2[j] |
+| **Recurrence** | match → `dp[i-1][j-1] + 1` · no match → `0` |
+| **Base Cases** | all zeros by default |
+| **Answer** | `max value seen anywhere in table` |
+
+#### Solution
+
+```java
+int longestCommonSubstring(String s1, String s2) {
+    int m = s1.length(), n = s2.length();
+    int[][] dp = new int[m + 1][n + 1];
+    int max = 0;
+
+    for (int i = 1; i <= m; i++)
+        for (int j = 1; j <= n; j++) {
+            if (s1.charAt(i-1) == s2.charAt(j-1))
+                dp[i][j] = dp[i-1][j-1] + 1;
+            else
+                dp[i][j] = 0;
+            max = Math.max(max, dp[i][j]);
+        }
+
+    return max;
+}
+```
+
+#### Trace — `s1="abcx"`, `s2="abcy"`
+
+```
+     ""   a    b    c    y
+""  [ 0   0    0    0    0 ]
+a   [ 0   1    0    0    0 ]
+b   [ 0   0    2    0    0 ]
+c   [ 0   0    0    3    0 ]
+x   [ 0   0    0    0    0 ] ← reset (x≠y)
+
+max seen = 3 → "abc" ✅
+```
+
+---
+
+### 4. Delete Operations for Two Strings 🟡
+
+> [LeetCode #583](https://leetcode.com/problems/delete-operations-for-two-strings/) — Medium
+
+Find the **minimum deletions** to make two strings equal.
+
+```
+s1 = "sea",  s2 = "eat"
+Answer = 2   (delete 's' from s1, delete 't' from s2 → both = "ea")
+```
+
+#### ❓ Key Insight — Reduce to LCS
+
+```
+Characters you KEEP must be the same in both strings.
+Characters you keep = the Longest Common Subsequence.
+Everything else gets deleted.
+
+s1 = "sea" (length 3)
+s2 = "eat" (length 3)
+LCS = "ea" (length 2)
+
+Deletions from s1 = 3 - 2 = 1  (delete 's')
+Deletions from s2 = 3 - 2 = 1  (delete 't')
+Total = 2 ✅
+
+Formula: (m - LCS) + (n - LCS)
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int minDistance(String s1, String s2) {
+        int m = s1.length(), n = s2.length();
+        int[][] dp = new int[m + 1][n + 1];
+
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++)
+                if (s1.charAt(i-1) == s2.charAt(j-1))
+                    dp[i][j] = dp[i-1][j-1] + 1;
+                else
+                    dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+
+        int lcs = dp[m][n];
+        return (m - lcs) + (n - lcs);
+    }
+}
+```
+
+#### Trace — `s1="sea"`, `s2="eat"`
+
+```
+     ""   e    a    t
+""  [ 0   0    0    0 ]
+s   [ 0   0    0    0 ]
+e   [ 0   1    1    1 ]
+a   [ 0   1    2    2 ]
+
+lcs = 2
+deletions = (3-2) + (3-2) = 2 ✅
+```
+
+---
+
+## 📊 LCS Pattern Summary
+
+| Problem | Match | No Match | Answer |
+|---|---|---|---|
+| LCS | `dp[i-1][j-1] + 1` | `max(dp[i-1][j], dp[i][j-1])` | `dp[m][n]` |
+| Edit Distance | `dp[i-1][j-1]` (free) | `1 + min(all three)` | `dp[m][n]` |
+| Longest Common Substring | `dp[i-1][j-1] + 1` | `0` (reset) | `max in table` |
+| Delete Operations | LCS recurrence | LCS recurrence | `(m-lcs)+(n-lcs)` |
+
+---
+
+## ✅ LCS / Edit Distance Completion Checklist
+
+- [x] Longest Common Subsequence
+- [x] Edit Distance
+- [x] Longest Common Substring
+- [x] Delete Operations for Two Strings
