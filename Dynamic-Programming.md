@@ -3236,3 +3236,308 @@ maxLen=4, count[4]=2 → answer=2 ✅
 > Distinct Subsequences, Regex Matching, Wildcard Matching
 
 ────────────────────
+
+---
+
+## 🔡 Phase 3 — Hard String DP
+
+---
+
+### What Is Hard String DP?
+
+LCS and Edit Distance were "medium" string DP — two plain strings, simple match/no-match.
+
+Hard String DP is harder because:
+```
+1. Special characters (*, ?, .) add branching logic
+2. Recurrence has more cases
+3. State design requires careful thought
+```
+
+---
+
+### 1. Distinct Subsequences 🔴
+
+> [LeetCode #115](https://leetcode.com/problems/distinct-subsequences/) — Hard
+
+Count **how many ways** `t` appears as a subsequence of `s`.
+
+```
+s = "rabbbit",  t = "rabbit"
+Answer = 3
+
+Way 1: rabb_bit  (skip 3rd b)
+Way 2: rab_bbit  (skip 2nd b)
+Way 3: ra_bbbit  (skip 1st b)
+```
+
+#### ❓ Why Match Has TWO Options?
+
+```
+When s[i-1] == t[j-1], you can:
+  USE this char → dp[i-1][j-1]  (both chars consumed)
+  SKIP this char → dp[i-1][j]   (ignore s[i], keep looking)
+
+Why both?
+  Multiple s chars might match the same t char.
+  You want to COUNT ALL ways → try both and ADD. ✅
+```
+
+#### ❓ Why No-Match Has ONE Option?
+
+```
+When s[i-1] != t[j-1]:
+  Can't use this s char → only option is SKIP
+  dp[i][j] = dp[i-1][j]
+```
+
+#### ❓ Why dp[i][0]=1 and dp[0][j]=0?
+
+```
+dp[i][0] = 1: empty t is always a subsequence (1 way: take nothing)
+dp[0][j] = 0: empty s can't contain non-empty t
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = ways `s[0..i-1]` contains `t[0..j-1]` as subsequence |
+| **Recurrence** | match → `dp[i-1][j-1] + dp[i-1][j]` · no match → `dp[i-1][j]` |
+| **Base Cases** | `dp[i][0]=1` · `dp[0][j]=0` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int numDistinct(String s, String t) {
+        int m = s.length(), n = t.length();
+        int[][] dp = new int[m + 1][n + 1];
+        for (int i = 0; i <= m; i++) dp[i][0] = 1;
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++) {
+                dp[i][j] = dp[i-1][j];
+                if (s.charAt(i-1) == t.charAt(j-1))
+                    dp[i][j] += dp[i-1][j-1];
+            }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s="rabbbit"`, `t="rabbit"`
+
+```
+         ""  r  a  b  b  i  t
+""      [ 1  0  0  0  0  0  0 ]
+r       [ 1  1  0  0  0  0  0 ]
+a       [ 1  1  1  0  0  0  0 ]
+b       [ 1  1  1  1  0  0  0 ]
+b       [ 1  1  1  2  1  0  0 ]
+b       [ 1  1  1  3  3  0  0 ]
+i       [ 1  1  1  3  3  3  0 ]
+t       [ 1  1  1  3  3  3  3 ] ✅
+```
+
+#### LCS vs Distinct Subsequences
+
+| | LCS | Distinct Subsequences |
+|---|---|---|
+| **Match** | `dp[i-1][j-1]+1` | `dp[i-1][j-1]+dp[i-1][j]` |
+| **No match** | `max(dp[i-1][j], dp[i][j-1])` | `dp[i-1][j]` |
+| **Goal** | longest | count all ways |
+
+---
+
+### 2. Wildcard Matching 🔴
+
+> [LeetCode #44](https://leetcode.com/problems/wildcard-matching/) — Hard
+
+```
+'?' → matches exactly ONE character (any)
+'*' → matches ZERO or more characters (any)
+
+s="adceb", p="*a*b"  → true  ✅
+s="aab",   p="c*a*b" → false ❌
+```
+
+#### ❓ How Does `*` Work In DP?
+
+```
+'*' can match zero or more of ANYTHING.
+
+Option A — zero chars:
+  Ignore '*', move past it in pattern
+  dp[i][j] = dp[i][j-1]
+
+Option B — one+ chars:
+  '*' consumed s[i-1], might consume more
+  dp[i][j] = dp[i-1][j]
+  (j stays same because '*' can still consume more)
+```
+
+#### ❓ Why dp[i-1][j] For "More Chars"?
+
+```
+dp[i-1][j] = same pattern (j unchanged, '*' still there), one less s char.
+'*' stays in pattern → can keep consuming.
+
+Unrolls like a chain:
+dp[4][1] → dp[3][1] → dp[2][1] → dp[1][1] → dp[0][1]
+'*' effectively consumed all chars one by one. ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = does `s[0..i-1]` match `p[0..j-1]`? |
+| **Recurrence** | `*` → `dp[i][j-1] \|\| dp[i-1][j]` · else → `dp[i-1][j-1] && match` |
+| **Base Cases** | `dp[0][0]=true` · `dp[0][j]=dp[0][j-1] && p[j-1]=='*'` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public boolean isMatch(String s, String p) {
+        int m = s.length(), n = p.length();
+        boolean[][] dp = new boolean[m + 1][n + 1];
+        dp[0][0] = true;
+        for (int j = 1; j <= n; j++)
+            dp[0][j] = dp[0][j-1] && p.charAt(j-1) == '*';
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++) {
+                if (p.charAt(j-1) == '*')
+                    dp[i][j] = dp[i][j-1] || dp[i-1][j];
+                else
+                    dp[i][j] = dp[i-1][j-1] &&
+                               (p.charAt(j-1) == '?' || s.charAt(i-1) == p.charAt(j-1));
+            }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s="adceb"`, `p="*a*b"`
+
+```
+        ""    *    a    *    b
+""    [  T    T    F    F    F ]
+a     [  F    T    T    T    F ]
+d     [  F    T    F    T    F ]
+c     [  F    T    F    T    F ]
+e     [  F    T    F    T    F ]
+b     [  F    T    F    T    T ] ✅
+```
+
+---
+
+### 3. Regular Expression Matching 🔴
+
+> [LeetCode #10](https://leetcode.com/problems/regular-expression-matching/) — Hard
+
+```
+'.'  → matches exactly ONE character (any)
+'*'  → matches ZERO or more of the PRECEDING character
+
+s="aab",  p="c*a*b"  → true  ('c*'=zero c's, 'a*'=two a's, 'b'='b') ✅
+s="aa",   p="a*"     → true  ('a*' = two a's) ✅
+```
+
+#### ❓ Wildcard `*` vs Regex `*`
+
+```
+Wildcard: '*' alone = zero or more of ANYTHING
+Regex:    'x*'      = zero or more of 'x' specifically
+          '.*'      = zero or more of ANY char
+
+Key: regex '*' is ALWAYS paired with the char before it.
+```
+
+#### ❓ Why Zero Chars Uses dp[i][j-2] Not dp[i][j-1]?
+
+```
+Pattern 'x*' is a PAIR (two chars).
+Skipping zero occurrences = skip the entire pair.
+j-1 = '*', j-2 = 'x' → skip both = dp[i][j-2] ✅
+```
+
+#### ❓ Why More Chars Requires Char Match?
+
+```
+Wildcard '*' matches anything → no char match needed.
+Regex 'x*' only matches 'x' → must check s[i-1] == p[j-2] (or p[j-2]=='.')
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = does `s[0..i-1]` match `p[0..j-1]`? |
+| **Recurrence** | `*` → `dp[i][j-2] \|\| (charMatch && dp[i-1][j])` · else → `dp[i-1][j-1] && match` |
+| **Base Cases** | `dp[0][0]=true` · `dp[0][j]=dp[0][j-2]` if `p[j-1]=='*'` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public boolean isMatch(String s, String p) {
+        int m = s.length(), n = p.length();
+        boolean[][] dp = new boolean[m + 1][n + 1];
+        dp[0][0] = true;
+        for (int j = 2; j <= n; j++)
+            if (p.charAt(j-1) == '*')
+                dp[0][j] = dp[0][j-2];
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++) {
+                if (p.charAt(j-1) == '*') {
+                    dp[i][j] = dp[i][j-2];
+                    if (p.charAt(j-2) == '.' || s.charAt(i-1) == p.charAt(j-2))
+                        dp[i][j] = dp[i][j] || dp[i-1][j];
+                } else {
+                    dp[i][j] = dp[i-1][j-1] &&
+                               (p.charAt(j-1) == '.' || s.charAt(i-1) == p.charAt(j-1));
+                }
+            }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s="aab"`, `p="c*a*b"`
+
+```
+         ""   c   *   a   *   b
+""      [ T   F   T   F   T   F ]
+a       [ F   F   F   T   T   F ]
+a       [ F   F   F   F   T   F ]
+b       [ F   F   F   F   F   T ] ✅
+```
+
+---
+
+## 📊 Hard String DP Pattern Summary
+
+| Problem | Match | No Match / Special | dp type |
+|---|---|---|---|
+| Distinct Subsequences | `dp[i-1][j-1]+dp[i-1][j]` | `dp[i-1][j]` | `int` |
+| Wildcard Matching | `dp[i-1][j-1]` | `*`: `dp[i][j-1]\|\|dp[i-1][j]` | `boolean` |
+| Regex Matching | `dp[i-1][j-1]` | `x*`: `dp[i][j-2]\|\|(match&&dp[i-1][j])` | `boolean` |
+
+---
+
+## ✅ Hard String DP Completion Checklist
+
+- [x] Distinct Subsequences
+- [x] Wildcard Matching
+- [x] Regular Expression Matching
+
+---
+
+> ## 🚀 Next Up: Combined Patterns
+> Problems that mix multiple DP techniques together.
+
+────────────────────
