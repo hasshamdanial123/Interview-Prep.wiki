@@ -2901,3 +2901,338 @@ class Solution {
 > Problems that require creative state design.
 
 ────────────────────
+
+---
+
+## 📈 Phase 3 — LIS Pattern
+
+---
+
+### What Is LIS?
+
+Given an array, find the **longest subsequence where every element is strictly increasing**.
+
+```
+nums = [10, 9, 2, 5, 3, 7, 101, 18]
+
+Some increasing subsequences:
+  [10, 101]        length 2
+  [2, 5, 7, 101]   length 4 ✅
+  [2, 3, 7, 18]    length 4 ✅
+
+Answer = 4
+```
+
+> **Subsequence** = elements in original order, not necessarily adjacent.
+
+---
+
+### Why Doesn't This Fit Previous Patterns?
+
+```
+❌ Not Knapsack     → no budget/capacity
+❌ Not Grid         → 1D array, no grid
+❌ Not Interval     → not splitting ranges
+❌ Not LCS          → only one array
+❌ Not State Machine → no states like holding/empty
+```
+
+At each element you need to look back at **ALL previous elements** — not just `i-1`.
+
+---
+
+### ❓ Why "LIS Ending At i" Not "LIS In First i Elements"?
+
+```
+dp[i] = LIS in first i elements
+
+Problem: doesn't tell you what the LIS ENDS with.
+Can't decide if nums[i+1] can extend it.
+
+dp[i] = LIS ENDING at index i
+
+Always tells you: last element = nums[i]
+Can always check: nums[j] < nums[i] ✅
+```
+
+---
+
+### ❓ Why Look Back At ALL j < i?
+
+```
+nums = [2, 5, 3, 7]
+
+At index 3 (value 7):
+  Can extend [2,5] → [2,5,7]   (7>5 ✅)
+  Can extend [2,3] → [2,3,7]   (7>3 ✅)
+  Can extend [2]   → [2,7]     (7>2 ✅)
+
+Must check ALL previous elements to find best extension.
+```
+
+---
+
+### ❓ Why Answer = Max Over All dp[i], Not dp[n-1]?
+
+```
+nums = [3, 1, 2, 0]
+
+dp = [1, 1, 2, 1]
+dp[n-1] = 1  ← WRONG ❌
+max(dp)  = 2 ← correct ✅
+
+LIS can end anywhere — not necessarily at last element.
+```
+
+---
+
+### 1. Longest Increasing Subsequence 🟡
+
+> [LeetCode #300](https://leetcode.com/problems/longest-increasing-subsequence/) — Medium
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i]` = length of LIS ending at index `i` |
+| **Recurrence** | for all `j<i` where `nums[j]<nums[i]`: `dp[i]=max(dp[i], dp[j]+1)` |
+| **Base Case** | `dp[i]=1` for all i |
+| **Answer** | `max(dp[0]...dp[n-1])` |
+
+#### Solution — O(n²)
+
+```java
+class Solution {
+    public int lengthOfLIS(int[] nums) {
+        int n = nums.length;
+        int[] dp = new int[n];
+        Arrays.fill(dp, 1);
+        int max = 1;
+        for (int i = 1; i < n; i++) {
+            for (int j = 0; j < i; j++)
+                if (nums[j] < nums[i])
+                    dp[i] = Math.max(dp[i], dp[j] + 1);
+            max = Math.max(max, dp[i]);
+        }
+        return max;
+    }
+}
+```
+
+#### Solution — O(n log n) Binary Search
+
+```java
+class Solution {
+    public int lengthOfLIS(int[] nums) {
+        List<Integer> tails = new ArrayList<>();
+        for (int num : nums) {
+            int lo = 0, hi = tails.size();
+            while (lo < hi) {
+                int mid = (lo + hi) / 2;
+                if (tails.get(mid) < num) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == tails.size()) tails.add(num);
+            else tails.set(lo, num);
+        }
+        return tails.size();
+    }
+}
+```
+
+#### ❓ How Does O(n log n) Work?
+
+```
+tails[i] = smallest tail of all LIS with length i+1
+
+Why smallest tail?
+  Smaller tail = easier to extend with future numbers
+
+For each num, binary search finds first tails[index] >= num:
+  Not found → append (new longer LIS)
+  Found     → replace (better tail for that length)
+
+tails is always sorted → binary search works ✅
+tails.size() = LIS length ✅
+
+Note: tails may NOT be an actual subsequence —
+      it's just a counting tool. Size is always correct.
+```
+
+#### Trace — `nums=[10,9,2,5,3,7,101,18]`
+
+```
+dp = [1,1,1,2,2,3,4,4]
+max = 4 ✅
+```
+
+---
+
+### 2. Russian Doll Envelopes 🔴
+
+> [LeetCode #354](https://leetcode.com/problems/russian-doll-envelopes/) — Hard
+
+Fit envelope A inside B if BOTH width AND height strictly smaller. Find longest chain.
+
+```
+[[5,4],[6,4],[6,7],[2,3]]  →  [2,3]→[5,4]→[6,7]  →  3
+```
+
+#### Key Insight — LIS In 2D
+
+```
+Fitting envelopes = increasing sequence in both dimensions
+→ sort by width, run LIS on heights
+```
+
+#### ❓ Why Sort Height DESC For Equal Widths?
+
+```
+[6,4] and [6,7]: same width → invalid to nest one inside the other
+
+Sort ASC height: [6,4],[6,7] → LIS picks both (4<7) ❌
+Sort DESC height: [6,7],[6,4] → LIS can't pick both (7>4) ✅
+
+DESC height BLOCKS LIS from picking two same-width envelopes.
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int maxEnvelopes(int[][] envelopes) {
+        Arrays.sort(envelopes, (a, b) ->
+            a[0] == b[0] ? b[1] - a[1] : a[0] - b[0]
+        );
+        List<Integer> tails = new ArrayList<>();
+        for (int[] env : envelopes) {
+            int h = env[1];
+            int lo = 0, hi = tails.size();
+            while (lo < hi) {
+                int mid = (lo + hi) / 2;
+                if (tails.get(mid) < h) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == tails.size()) tails.add(h);
+            else tails.set(lo, h);
+        }
+        return tails.size();
+    }
+}
+```
+
+---
+
+### 3. Number of LIS 🟡
+
+> [LeetCode #673](https://leetcode.com/problems/number-of-longest-increasing-subsequence/) — Medium
+
+Count **how many** LIS exist.
+
+```
+nums = [1,3,5,4,7]
+LIS length = 4
+Answer = 2   ([1,3,5,7] and [1,3,4,7])
+```
+
+#### What Changes — Two Arrays
+
+```
+dp[i]    = length of LIS ending at i     (same as before)
+count[i] = number of LIS ending at i     (NEW)
+```
+
+#### Two Cases When Extending j → i
+
+```
+Case 1: dp[j]+1 > dp[i]   ← longer LIS found
+  dp[i] = dp[j]+1
+  count[i] = count[j]     ← reset (old count was for shorter length)
+
+Case 2: dp[j]+1 == dp[i]  ← another LIS of same length
+  count[i] += count[j]    ← add j's ways (different valid path)
+```
+
+#### ❓ Why Reset In Case 1?
+
+```
+Old count was for a SHORTER LIS length → now obsolete.
+Start fresh with count[j] from the new longer path. ✅
+```
+
+#### ❓ Why Add In Case 2?
+
+```
+Both j paths lead to different valid LIS of same length.
+All paths are valid → accumulate. ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int findNumberOfLIS(int[] nums) {
+        int n = nums.length;
+        int[] dp = new int[n];
+        int[] count = new int[n];
+        Arrays.fill(dp, 1);
+        Arrays.fill(count, 1);
+        int maxLen = 1;
+        for (int i = 1; i < n; i++) {
+            for (int j = 0; j < i; j++) {
+                if (nums[j] < nums[i]) {
+                    if (dp[j]+1 > dp[i]) {
+                        dp[i] = dp[j]+1;
+                        count[i] = count[j];
+                    } else if (dp[j]+1 == dp[i]) {
+                        count[i] += count[j];
+                    }
+                }
+            }
+            maxLen = Math.max(maxLen, dp[i]);
+        }
+        int result = 0;
+        for (int i = 0; i < n; i++)
+            if (dp[i] == maxLen) result += count[i];
+        return result;
+    }
+}
+```
+
+#### Trace — `nums=[1,3,5,4,7]`
+
+```
+     dp    count
+i=0 [ 1 ]  [ 1 ]
+i=1 [ 2 ]  [ 1 ]
+i=2 [ 3 ]  [ 1 ]
+i=3 [ 3 ]  [ 1 ]
+i=4 [ 4 ]  [ 2 ]  ← case1 from j=2, case2 from j=3
+
+maxLen=4, count[4]=2 → answer=2 ✅
+```
+
+---
+
+## 📊 LIS Pattern Summary
+
+| Problem | Extra | Key Trick |
+|---|---|---|
+| LIS | none | look back at all j < i |
+| Russian Doll | sort trick | width ASC, height DESC → LIS on heights |
+| Number of LIS | `count[]` array | two cases: reset or add |
+
+---
+
+## ✅ LIS Completion Checklist
+
+- [x] Longest Increasing Subsequence
+- [x] Russian Doll Envelopes
+- [x] Number of LIS
+
+---
+
+> ## 🚀 Next Up: Hard String DP
+> Distinct Subsequences, Regex Matching, Wildcard Matching
+
+────────────────────
