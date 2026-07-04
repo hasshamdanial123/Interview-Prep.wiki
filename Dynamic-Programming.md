@@ -2476,3 +2476,428 @@ dp:
 > Core question: **"What state am I in, and how do I transition?"**
 
 ────────────────────
+---
+
+## 🤖 Phase 3 — State Machine DP
+
+---
+
+### What Is State Machine DP?
+
+In all previous patterns, state was a **position** (index, range, budget).
+
+In State Machine DP, state represents a **condition you're in**:
+
+```
+"Am I currently holding a stock or not?"
+"Am I in a cooldown period?"
+"How many transactions have I used?"
+```
+
+At each step you **transition** between states based on a decision.
+
+---
+
+### What Is A State Machine?
+
+A state machine has:
+- A set of **states** (conditions you can be in)
+- **Transitions** between states (decisions you make)
+- A **value** for each transition
+
+```
+Simple example — stock trading:
+
+States:
+  EMPTY   = don't own a stock
+  HOLDING = currently own a stock
+
+Transitions:
+  EMPTY   → buy  → HOLDING   (pay stock price)
+  HOLDING → sell → EMPTY     (gain stock price)
+  EMPTY   → rest → EMPTY     (do nothing)
+  HOLDING → rest → HOLDING   (do nothing)
+```
+
+---
+
+### Why Can't We Use Previous Patterns?
+
+Previous 1D DP: `dp[i]` = one answer per position.
+
+Here, **multiple situations can exist at the same position**:
+
+```
+On day 5, you could be:
+  - holding a stock  → different profit potential
+  - not holding      → different profit potential
+
+These are DIFFERENT states with DIFFERENT values.
+dp[i] alone can't capture both → need dp[i][state] ✅
+```
+
+---
+
+### The State Shape
+
+```
+dp[i][state] = best profit at day i, being in 'state'
+
+At each day, for each state, ask:
+"How did I get into this state? What's the best way?"
+```
+
+---
+
+### 1. Best Time to Buy and Sell Stock II 🟡
+
+> [LeetCode #122](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-ii/) — Medium
+
+Prices given day by day. **Unlimited transactions**. Max profit?
+
+```
+prices = [7,1,5,3,6,4]
+Buy day 2 (price 1), sell day 3 (price 5) → +4
+Buy day 4 (price 3), sell day 5 (price 6) → +3
+Total = 7 ✅
+```
+
+#### States
+
+```
+State 0: EMPTY   = not holding a stock
+State 1: HOLDING = currently holding a stock
+```
+
+#### Transitions
+
+```
+EMPTY today ← sold yesterday:    dp[i][0] = dp[i-1][1] + prices[i]
+EMPTY today ← rested yesterday:  dp[i][0] = dp[i-1][0]
+
+HOLDING today ← bought today:    dp[i][1] = dp[i-1][0] - prices[i]
+HOLDING today ← rested:          dp[i][1] = dp[i-1][1]
+
+Combined:
+dp[i][0] = max(dp[i-1][0], dp[i-1][1] + prices[i])
+dp[i][1] = max(dp[i-1][1], dp[i-1][0] - prices[i])
+```
+
+#### ❓ Why `dp[0][1] = -prices[0]` not 0?
+
+```
+Holding on day 0 means you BOUGHT on day 0 → paid prices[0]
+Profit = -prices[0]  (negative because you spent money)
+```
+
+#### ❓ Why return `dp[n-1][0]` not `dp[n-1][1]`?
+
+```
+Ending while HOLDING = unsold stock = no profit realised ❌
+Always end in EMPTY state to have realised all profit ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][0]` = max profit at day `i` not holding · `dp[i][1]` = holding |
+| **Recurrence** | `dp[i][0]=max(dp[i-1][0], dp[i-1][1]+prices[i])` · `dp[i][1]=max(dp[i-1][1], dp[i-1][0]-prices[i])` |
+| **Base Cases** | `dp[0][0]=0` · `dp[0][1]=-prices[0]` |
+| **Answer** | `return dp[n-1][0]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int maxProfit(int[] prices) {
+        int n = prices.length;
+        int[][] dp = new int[n][2];
+        dp[0][0] = 0;
+        dp[0][1] = -prices[0];
+        for (int i = 1; i < n; i++) {
+            dp[i][0] = Math.max(dp[i-1][0], dp[i-1][1] + prices[i]);
+            dp[i][1] = Math.max(dp[i-1][1], dp[i-1][0] - prices[i]);
+        }
+        return dp[n-1][0];
+    }
+}
+```
+
+#### Trace — `prices=[7,1,5,3,6,4]`
+
+```
+        EMPTY  HOLDING
+i=0  [   0      -7   ]
+i=1  [   0      -1   ]
+i=2  [   4      -1   ]
+i=3  [   4       1   ]
+i=4  [   7       1   ]
+i=5  [   7       3   ]
+
+dp[5][0] = 7 ✅
+```
+
+---
+
+### 2. Best Time to Buy and Sell Stock III 🔴
+
+> [LeetCode #123](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-iii/) — Hard
+
+At most **2 transactions**.
+
+```
+prices = [3,3,5,0,0,3,1,4]
+Answer = 6
+```
+
+#### What Changes From Stock II?
+
+Need to track **how many transactions used** — adds more states:
+
+```
+State 0: EMPTY,   0 transactions used
+State 1: HOLDING, transaction 1 open
+State 2: EMPTY,   transaction 1 completed
+State 3: HOLDING, transaction 2 open
+State 4: EMPTY,   transaction 2 completed
+```
+
+#### ❓ Why return `dp[n-1][4]` not `dp[n-1][0]`?
+
+```
+State 4 already captures best of 1 OR 2 transactions:
+  If second transaction never used, dp[i][4] accumulates
+  whatever dp[i][2] built → captures 1 transaction profit too ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int maxProfit(int[] prices) {
+        int n = prices.length;
+        int[][] dp = new int[n][5];
+        dp[0][0] = 0;
+        dp[0][1] = -prices[0];
+        dp[0][2] = 0;
+        dp[0][3] = -prices[0];
+        dp[0][4] = 0;
+        for (int i = 1; i < n; i++) {
+            dp[i][0] = dp[i-1][0];
+            dp[i][1] = Math.max(dp[i-1][1], dp[i-1][0] - prices[i]);
+            dp[i][2] = Math.max(dp[i-1][2], dp[i-1][1] + prices[i]);
+            dp[i][3] = Math.max(dp[i-1][3], dp[i-1][2] - prices[i]);
+            dp[i][4] = Math.max(dp[i-1][4], dp[i-1][3] + prices[i]);
+        }
+        return dp[n-1][4];
+    }
+}
+```
+
+#### Trace — `prices=[3,3,5,0,0,3,1,4]`
+
+```
+     s0   s1    s2   s3    s4
+i=0 [ 0   -3    0   -3    0  ]
+i=1 [ 0   -3    0   -3    0  ]
+i=2 [ 0   -3    2   -3    2  ]
+i=3 [ 0    0    2    2    2  ]
+i=4 [ 0    0    2    2    2  ]
+i=5 [ 0    0    3    2    5  ]
+i=6 [ 0    0    3    2    5  ]
+i=7 [ 0    0    3    2    6  ] ✅
+```
+
+---
+
+### 3. Best Time to Buy and Sell Stock IV 🔴
+
+> [LeetCode #188](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-iv/) — Hard
+
+At most **k transactions** — generalises Stock III.
+
+#### Stock III → Stock IV
+
+```
+Stock III: k=2 → 5 states (2×2+1)
+Stock IV:  k=k → 2k+1 states
+
+Even states (0,2,4...): EMPTY
+  dp[i][s] = max(dp[i-1][s], dp[i-1][s-1] + prices[i])  ← rest or sell
+
+Odd states (1,3,5...): HOLDING
+  dp[i][s] = max(dp[i-1][s], dp[i-1][s-1] - prices[i])  ← rest or buy
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int maxProfit(int k, int[] prices) {
+        int n = prices.length;
+        if (n == 0) return 0;
+        int states = 2 * k + 1;
+        int[][] dp = new int[n][states];
+        for (int s = 1; s < states; s += 2)
+            dp[0][s] = -prices[0];
+        for (int i = 1; i < n; i++)
+            for (int s = 1; s < states; s++)
+                if (s % 2 == 1)
+                    dp[i][s] = Math.max(dp[i-1][s], dp[i-1][s-1] - prices[i]);
+                else
+                    dp[i][s] = Math.max(dp[i-1][s], dp[i-1][s-1] + prices[i]);
+        return dp[n-1][2*k];
+    }
+}
+```
+
+---
+
+### 4. Stock with Cooldown 🟡
+
+> [LeetCode #309](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-cooldown/) — Medium
+
+After selling, must **rest 1 day** before buying again.
+
+```
+prices = [1,2,3,0,2]
+Answer = 3
+```
+
+#### New State: COOLDOWN
+
+```
+State 0: EMPTY    = not holding, can buy
+State 1: HOLDING  = currently holding
+State 2: COOLDOWN = just sold, must wait 1 day
+```
+
+#### Transitions
+
+```
+dp[i][0] = max(dp[i-1][0], dp[i-1][2])        ← rest or cooldown ended
+dp[i][1] = max(dp[i-1][1], dp[i-1][0]-prices[i]) ← rest or buy
+dp[i][2] = dp[i-1][1] + prices[i]              ← sold today
+```
+
+#### ❓ Why `dp[0][2] = Integer.MIN_VALUE/2`?
+
+```
+Cooldown on day 0 is impossible — can't sell before buying.
+Setting to very negative ensures it's never chosen as optimal.
+```
+
+#### ❓ Why `return max(dp[n-1][0], dp[n-1][2])`?
+
+```
+Final day could be:
+  EMPTY    → rested, profit already realised ✅
+  COOLDOWN → just sold, profit realised ✅
+  HOLDING  → unsold stock, no profit ❌
+
+Take max of states 0 and 2.
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int maxProfit(int[] prices) {
+        int n = prices.length;
+        int[][] dp = new int[n][3];
+        dp[0][0] = 0;
+        dp[0][1] = -prices[0];
+        dp[0][2] = Integer.MIN_VALUE / 2;
+        for (int i = 1; i < n; i++) {
+            dp[i][0] = Math.max(dp[i-1][0], dp[i-1][2]);
+            dp[i][1] = Math.max(dp[i-1][1], dp[i-1][0] - prices[i]);
+            dp[i][2] = dp[i-1][1] + prices[i];
+        }
+        return Math.max(dp[n-1][0], dp[n-1][2]);
+    }
+}
+```
+
+#### Trace — `prices=[1,2,3,0,2]`
+
+```
+        EMPTY  HOLDING  COOLDOWN
+i=0  [   0      -1       -∞   ]
+i=1  [   0      -1        1   ]
+i=2  [   1       0        1   ]
+i=3  [   1       1        0   ]
+i=4  [   1       1        3   ]
+
+max(1, 3) = 3 ✅
+```
+
+---
+
+### 5. Stock with Transaction Fee 🟡
+
+> [LeetCode #714](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-transaction-fee/) — Medium
+
+Same as Stock II but each sell has a **fee**.
+
+```
+prices = [1,3,2,8,4,9], fee = 2
+Answer = 8
+```
+
+#### What Changes?
+
+Identical to Stock II — just subtract `fee` when selling:
+
+```
+Stock II:       dp[i][0] = max(dp[i-1][0], dp[i-1][1] + prices[i])
+With fee:       dp[i][0] = max(dp[i-1][0], dp[i-1][1] + prices[i] - fee)
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int maxProfit(int[] prices, int fee) {
+        int n = prices.length;
+        int[][] dp = new int[n][2];
+        dp[0][0] = 0;
+        dp[0][1] = -prices[0];
+        for (int i = 1; i < n; i++) {
+            dp[i][0] = Math.max(dp[i-1][0], dp[i-1][1] + prices[i] - fee);
+            dp[i][1] = Math.max(dp[i-1][1], dp[i-1][0] - prices[i]);
+        }
+        return dp[n-1][0];
+    }
+}
+```
+
+---
+
+## 📊 State Machine DP Pattern Summary
+
+| Problem | States | Key Change | Answer |
+|---|---|---|---|
+| Stock II | 2 | Unlimited transactions | `dp[n-1][0]` |
+| Stock III | 5 | At most 2 transactions | `dp[n-1][4]` |
+| Stock IV | 2k+1 | At most k transactions | `dp[n-1][2k]` |
+| Cooldown | 3 | Rest day after sell | `max(dp[n-1][0], dp[n-1][2])` |
+| Fee | 2 | Subtract fee on sell | `dp[n-1][0]` |
+
+---
+
+## ✅ State Machine DP Completion Checklist
+
+- [x] Stock II (Unlimited)
+- [x] Stock III (At most 2)
+- [x] Stock IV (At most k)
+- [x] Stock with Cooldown
+- [x] Stock with Transaction Fee
+
+---
+
+> ## 🚀 Next Up: Phase 3 — Hard Problems
+> Combining multiple DP patterns.
+> Problems that require creative state design.
+
+────────────────────
