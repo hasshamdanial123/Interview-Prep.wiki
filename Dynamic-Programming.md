@@ -5048,3 +5048,247 @@ dp[111]=3  (num=1@pos3: 3%1✅ + num=3@pos3: 3%3✅×dp[011])
 Longest Path in DAG, Floyd-Warshall, Number of Ways to Reach Destination
 
 ────────────────────
+---
+
+## 📊 Phase 4 — DP on Graphs
+
+---
+
+### What Makes DP Work On Graphs?
+
+
+Golden rule of DP: subproblems must NOT depend on each other circularly.
+
+On graphs: to compute dp[node], we need dp[predecessors] first.
+This is only safe if the graph has NO CYCLES.
+
+Graph with no cycles = DAG (Directed Acyclic Graph) ✅
+
+
+---
+
+### What Is A DAG?
+
+
+DAG = Directed Acyclic Graph Directed: edges have direction (A→B ≠ B→A) Acyclic:  no cycles — you can never go in circles
+
+Example: 0 → 1 → 3 0 → 2 → 3
+        ↓
+        4
+
+Valid topological order: 0, 1, 2, 3, 4
+(every node comes AFTER all its predecessors)
+
+
+---
+
+### General Pattern
+
+
+Step 1: Find topological order of nodes
+Step 2: Process nodes in that order
+Step 3: dp[node] = f(dp[predecessor1], dp[predecessor2], ...)
+
+Each node only uses already-computed predecessor values. ✅
+
+
+---
+
+### 1. Longest Path in a DAG
+
+
+Find the longest weighted path from any node to any node.
+
+Graph: 0 →(3)→ 1 0 →(5)→ 2 1 →(2)→ 3 2 →(4)→ 3
+
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[node]` = longest path ending at node |
+| **Recurrence** | `dp[node] = max(dp[prev] + weight(prev→node))` for all predecessors |
+| **Base** | `dp[node] = 0` for nodes with no incoming edges |
+| **Answer** | `max over all dp[node]` |
+
+#### Solution
+
+```java
+int[] dp = new int[n];
+for (int node : topoOrder) {
+    for (int[] edge : incomingEdges[node]) {
+        int prev = edge[0], weight = edge[1];
+        dp[node] = Math.max(dp[node], dp[prev] + weight);
+    }
+}
+int answer = 0;
+for (int d : dp) answer = Math.max(answer, d);
+
+Trace
+
+Topo order: 0, 1, 2, 3
+
+dp[0] = 0
+dp[1] = dp[0] + 3 = 3
+dp[2] = dp[0] + 5 = 5
+dp[3] = max(dp[1]+2, dp[2]+4) = max(5, 9) = 9 ✅
+
+Longest path: 0 → 2 → 3  (weight 9)
+
+────────────────────
+
+2. Number of Ways to Reach Destination
+
+Count distinct paths from source to destination in a DAG.
+
+0 → 1 → 3
+0 → 2 → 3
+
+Answer = 2
+
+4-Step Breakdown
+
+┌────────────┬─────────────────────────────────────────────────────────┐
+│ Step       │ Answer                                                  │
+├────────────┼─────────────────────────────────────────────────────────┤
+│ State      │ dp[node] = number of distinct paths from source to node │
+├────────────┼─────────────────────────────────────────────────────────┤
+│ Recurrence │ dp[node] = sum(dp[prev]) for all predecessors           │
+├────────────┼─────────────────────────────────────────────────────────┤
+│ Base       │ dp[source] = 1                                          │
+├────────────┼─────────────────────────────────────────────────────────┤
+│ Answer     │ dp[destination]                                         │
+└────────────┴─────────────────────────────────────────────────────────┘
+
+Solution
+
+int[] dp = new int[n];
+dp[source] = 1;
+for (int node : topoOrder) {
+    for (int[] edge : incomingEdges[node]) {
+        dp[node] += dp[edge[0]];
+    }
+}
+return dp[destination];
+
+Trace
+
+Source=0, Destination=3
+
+dp[0] = 1  (source)
+dp[1] = dp[0] = 1
+dp[2] = dp[0] = 1
+dp[3] = dp[1] + dp[2] = 2 ✅
+
+────────────────────
+
+3. Floyd-Warshall (All-Pairs Shortest Path) 🔴
+
+Find shortest path between EVERY pair of nodes.
+Works on graphs WITH cycles (no negative cycles).
+
+The Key Idea
+
+Instead of "which nodes visited", ask:
+"which nodes are we ALLOWED to use as intermediates?"
+
+dp[k][i][j] = shortest path i→j using only nodes 0..k as stops
+
+k=-1:   only direct edges (no intermediates)
+k=n-1:  any node can be intermediate ✅
+
+❓ Why Does The Order Of k Matter?
+
+When we try k as a new intermediate: i → k → j
+
+dist[i][k] and dist[k][j] were computed in earlier k iterations.
+They already include all optimal sub-paths using nodes 0..k-1.
+So adding k builds on top of all previous work. ✅
+
+4-Step Breakdown
+
+┌────────────┬───────────────────────────────────────────────────────┐
+│ Step       │ Answer                                                │
+├────────────┼───────────────────────────────────────────────────────┤
+│ State      │ dist[i][j] = shortest path from i to j                │
+├────────────┼───────────────────────────────────────────────────────┤
+│ Recurrence │ dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j]) │
+├────────────┼───────────────────────────────────────────────────────┤
+│ Base       │ Direct edges; dist[i][i] = 0; no edge = INF           │
+├────────────┼───────────────────────────────────────────────────────┤
+│ Answer     │ dist[i][j] for any pair (i, j)                        │
+└────────────┴───────────────────────────────────────────────────────┘
+
+Solution
+
+class Solution {
+    public int[][] floydWarshall(int n, int[][] edges) {
+        int INF = Integer.MAX_VALUE / 2;
+        int[][] dist = new int[n][n];
+
+        // Initialize
+        for (int[] row : dist) Arrays.fill(row, INF);
+        for (int i = 0; i < n; i++) dist[i][i] = 0;
+        for (int[] e : edges) dist[e[0]][e[1]] = e[2];
+
+        // Relax through each intermediate k
+        for (int k = 0; k < n; k++)
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                    if (dist[i][k] + dist[k][j] < dist[i][j])
+                        dist[i][j] = dist[i][k] + dist[k][j];
+
+        return dist;
+    }
+}
+
+Trace — 3 Nodes
+
+Initial:
+       0    1    2 0  [ 0    3   INF ] 1  [INF   0    2  ] 2  [ 7   INF   0  ]
+
+k=0: dist[2][1] = min(INF, dist[2][0]+dist[0][1]) = 7+3 = 10
+
+k=1: dist[0][2] = min(INF, dist[0][1]+dist[1][2]) = 3+2 = 5
+
+k=2: dist[1][0] = min(INF, dist[1][2]+dist[2][0]) = 2+7 = 9
+
+Final:
+       0    1    2 0  [ 0    3    5 ] 1  [ 9    0    2 ] 2  [ 7   10    0 ] ✅
+
+────────────────────
+
+📊 DP on Graphs Pattern Summary
+
+┌────────────────┬─────────────────────┬───────────────────────────────────┬────────────────────┐
+│ Problem        │ Graph Type          │ State                             │ Recurrence         │
+├────────────────┼─────────────────────┼───────────────────────────────────┼────────────────────┤
+│ Longest Path   │ DAG                 │ dp[node] = max length ending here │ max(dp[prev] + w)  │
+├────────────────┼─────────────────────┼───────────────────────────────────┼────────────────────┤
+│ Count Paths    │ DAG                 │ dp[node] = paths from source      │ sum(dp[prev])      │
+├────────────────┼─────────────────────┼───────────────────────────────────┼────────────────────┤
+│ Floyd-Warshall │ Any (no neg cycles) │ dist[i][j]                        │ min(direct, via k) │
+└────────────────┴─────────────────────┴───────────────────────────────────┴────────────────────┘
+
+DAG vs Floyd-Warshall
+
+DAG problems:     process in topological order
+                  each node uses predecessor values
+
+Floyd-Warshall:   no topological order needed
+                  outer loop = "which intermediate to allow"
+                  builds up by expanding allowed intermediates
+
+────────────────────
+
+✅ DP on Graphs Completion Checklist
+
+✓ Longest Path in DAG
+✓ Number of Ways to Reach Destination
+✓ Floyd-Warshall (All-Pairs Shortest Path)
+
+────────────────────
+
+🎉 Phase 4 Complete — DP Study Guide Done!
+
+────────────────────
