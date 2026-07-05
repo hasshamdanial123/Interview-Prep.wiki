@@ -4205,3 +4205,341 @@ b       [ F   F   F   F   F   T ] ✅
 
 > ## 🚀 Next Up: Combined Patterns
 > Problems that mix multiple DP techniques together.
+
+
+---
+
+## 🔀 Phase 3 — Combined Patterns
+
+---
+
+### What Are Combined Patterns?
+
+Previous sections each had ONE core technique.
+Combined Pattern problems require **mixing two or more techniques**:
+
+```
+Max Profit in Job Scheduling → Binary Search + DP
+Stone Game                   → Interval DP + Game Theory
+House Robber III             → Tree Traversal + DP
+Binary Tree Max Path Sum     → Tree Traversal + DP
+```
+
+The hardest part is **recognising which patterns to combine**.
+
+---
+
+### 1. Maximum Profit in Job Scheduling 🔴
+
+> [LeetCode #1235](https://leetcode.com/problems/maximum-profit-in-job-scheduling/) — Hard
+
+Pick **non-overlapping jobs** for **maximum profit**.
+
+```
+startTime = [1,2,3,3]
+endTime   = [3,4,5,6]
+profit    = [50,10,40,70]
+Answer = 120  (job 0: profit 50 + job 3: profit 70)
+```
+
+#### Why Binary Search + DP?
+
+```
+dp[i] = max profit considering first i jobs (sorted by endTime)
+
+At each job i:
+  Skip job i → dp[i] = dp[i-1]
+  Take job i → dp[i] = profit[i] + dp[j]
+               where j = last job ending BEFORE job i starts
+
+Finding j requires binary search → O(log n) per job
+```
+
+#### Why Sort By EndTime?
+
+```
+We want "last job that doesn't overlap with job i".
+Non-overlap: job j's endTime <= job i's startTime.
+Sorted by endTime → binary search finds rightmost valid j ✅
+```
+
+#### Why Binary Search Works?
+
+```
+Without: scan all previous jobs → O(n²)
+With:    endTimes are sorted → find last valid in O(log n) ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int jobScheduling(int[] startTime, int[] endTime, int[] profit) {
+        int n = startTime.length;
+        int[][] jobs = new int[n][3];
+        for (int i = 0; i < n; i++)
+            jobs[i] = new int[]{endTime[i], startTime[i], profit[i]};
+        Arrays.sort(jobs, (a, b) -> a[0] - b[0]);
+        int[] dp = new int[n + 1];
+        for (int i = 1; i <= n; i++) {
+            int end = jobs[i-1][0], start = jobs[i-1][1], prof = jobs[i-1][2];
+            int lo = 0, hi = i - 1;
+            while (lo < hi) {
+                int mid = (lo + hi + 1) / 2;
+                if (jobs[mid-1][0] <= start) lo = mid;
+                else hi = mid - 1;
+            }
+            dp[i] = Math.max(dp[i-1], dp[lo] + prof);
+        }
+        return dp[n];
+    }
+}
+```
+
+#### Trace
+
+```
+After sort: [[3,1,50],[4,2,10],[5,3,40],[6,3,70]]
+
+dp[1] = max(0,  0+50) = 50
+dp[2] = max(50, 0+10) = 50
+dp[3] = max(50,50+40) = 90
+dp[4] = max(90,50+70) = 120 ✅
+```
+
+---
+
+### 2. Stone Game 🟡
+
+> [LeetCode #877](https://leetcode.com/problems/stone-game/) — Medium
+
+Two players pick from either **end** of piles. Most stones wins. Alex goes first — does Alex always win?
+
+#### Math Trick — Always True
+
+```
+Even piles, odd total → no tie possible.
+Alex can always force taking the better group
+of odd or even positions → always wins. ✅
+```
+
+#### DP Solution (General Version)
+
+```
+dp[i][j] = score difference (current player - other player)
+           playing optimally on piles[i..j]
+
+Pick left:  piles[i] - dp[i+1][j]
+Pick right: piles[j] - dp[i][j-1]
+dp[i][j]  = max of both
+
+Base case: dp[i][i] = piles[i]
+Answer: dp[0][n-1] > 0
+```
+
+#### ❓ Why Subtract dp[i+1][j]?
+
+```
+"I gain piles[i], opponent plays optimally on rest"
+dp[i+1][j] = opponent's advantage → subtract to get MY advantage ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    public boolean stoneGame(int[] piles) {
+        int n = piles.length;
+        int[][] dp = new int[n][n];
+        for (int i = 0; i < n; i++) dp[i][i] = piles[i];
+        for (int len = 2; len <= n; len++)
+            for (int i = 0; i <= n - len; i++) {
+                int j = i + len - 1;
+                dp[i][j] = Math.max(
+                    piles[i] - dp[i+1][j],
+                    piles[j] - dp[i][j-1]
+                );
+            }
+        return dp[0][n-1] > 0;
+    }
+}
+```
+
+#### Trace — `piles=[5,3,4,5]`
+
+```
+Length 1: dp[0][0]=5, dp[1][1]=3, dp[2][2]=4, dp[3][3]=5
+Length 2: dp[0][1]=2, dp[1][2]=1, dp[2][3]=1
+Length 3: dp[0][2]=4, dp[1][3]=4
+Length 4: dp[0][3]=max(5-4,5-4)=1 > 0 ✅
+```
+
+---
+
+### 3. House Robber III 🟡
+
+> [LeetCode #337](https://leetcode.com/problems/house-robber-iii/) — Medium
+
+Houses as binary tree. Can't rob parent and child. Max money?
+
+```
+    3
+   / \
+  2   3
+   \   \
+    3   1
+Answer = 7
+```
+
+#### Why Tree DP?
+
+```
+Tree DP: dp[node] depends on children → fill bottom to top (post-order)
+Children always processed before their parent ✅
+```
+
+#### Why Return [rob, skip]?
+
+```
+ROB this node  → children MUST be skipped
+SKIP this node → children can be robbed OR skipped
+Parent needs BOTH values → return [rob, skip] ✅
+```
+
+#### Recurrence
+
+```
+rob  = node.val + left[1] + right[1]
+skip = max(left[0],left[1]) + max(right[0],right[1])
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int rob(TreeNode root) {
+        int[] result = solve(root);
+        return Math.max(result[0], result[1]);
+    }
+
+    private int[] solve(TreeNode node) {
+        if (node == null) return new int[]{0, 0};
+        int[] left  = solve(node.left);
+        int[] right = solve(node.right);
+        int rob  = node.val + left[1] + right[1];
+        int skip = Math.max(left[0], left[1]) + Math.max(right[0], right[1]);
+        return new int[]{rob, skip};
+    }
+}
+```
+
+#### Trace
+
+```
+solve(3 leaf)=[3,0]  solve(1 leaf)=[1,0]
+solve(2): rob=2, skip=3 → [2,3]
+solve(3r): rob=3, skip=1 → [3,1]
+solve(root): rob=3+3+1=7, skip=3+3=6 → [7,6]
+max(7,6)=7 ✅
+```
+
+---
+
+### 4. Binary Tree Maximum Path Sum 🔴
+
+> [LeetCode #124](https://leetcode.com/problems/binary-tree-maximum-path-sum/) — Hard
+
+Find path with **maximum sum**. Path can start/end anywhere.
+
+```
+    -10
+    /  \
+   9    20
+       /  \
+      15    7
+Answer = 42  (15→20→7)
+```
+
+#### Why Two Calculations Per Node?
+
+```
+1. Gain UPWARD (return to parent):
+   Only ONE side allowed (can't bend AND go up)
+   return node.val + max(leftGain, rightGain)
+
+2. Path THROUGH this node (update globalMax):
+   BOTH sides allowed — this is the bend point
+   globalMax = node.val + leftGain + rightGain
+```
+
+#### Why max(..., 0)?
+
+```
+Negative subtree = worse than skipping it.
+max(gain, 0) = take only positive subtrees ✅
+```
+
+#### Why Update GlobalMax At Every Node?
+
+```
+Best bend point could be ANYWHERE in tree — not just root.
+Must check every node. ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    int globalMax = Integer.MIN_VALUE;
+
+    public int maxPathSum(TreeNode root) {
+        solve(root);
+        return globalMax;
+    }
+
+    private int solve(TreeNode node) {
+        if (node == null) return 0;
+        int leftGain  = Math.max(solve(node.left), 0);
+        int rightGain = Math.max(solve(node.right), 0);
+        globalMax = Math.max(globalMax, node.val + leftGain + rightGain);
+        return node.val + Math.max(leftGain, rightGain);
+    }
+}
+```
+
+#### Trace
+
+```
+solve(9)=9,  globalMax=9
+solve(15)=15, solve(7)=7
+solve(20): globalMax=max(15,20+15+7)=42 ✅, return 35
+solve(-10): globalMax=max(42,-10+9+35)=42, return 25
+Answer=42 ✅
+```
+
+---
+
+## 📊 Combined Patterns Summary
+
+| Problem | Techniques | Key Insight |
+|---|---|---|
+| Job Scheduling | DP + Binary Search | sort endTime, binary search last valid job |
+| Stone Game | Interval DP + Game Theory | score diff = my gain - opponent's optimal |
+| House Robber III | Tree + DP | return `[rob,skip]` bottom-up |
+| Max Path Sum | Tree + DP | two calculations: upward gain vs bent path |
+
+---
+
+## ✅ Combined Patterns Completion Checklist
+
+- [x] Maximum Profit in Job Scheduling
+- [x] Stone Game
+- [x] House Robber III
+- [x] Binary Tree Maximum Path Sum
+
+---
+
+> ## 🚀 Next Up: Phase 4 — Expert Problems
+> Digit DP, Bitmask DP, DP on Graphs
+
+────────────────────
