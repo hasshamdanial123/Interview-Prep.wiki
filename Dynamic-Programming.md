@@ -4543,3 +4543,296 @@ Answer=42 ✅
 > Digit DP, Bitmask DP, DP on Graphs
 
 ────────────────────
+
+────────────────────
+
+---
+
+## 🔢 Phase 4 — Digit DP
+
+---
+
+### What Is Digit DP?
+
+Count integers in range [1, N] that satisfy some property about their digits — without looping through every number.
+
+
+Key insight: Build numbers digit by digit (left to right).
+At each step, track whether we're still "tight" (bounded by N).
+
+
+---
+
+### The Three Core Dimensions
+
+| Dimension | Meaning |
+|---|---|
+| `pos` | Which position are we filling? |
+| `tight` | Are we still bounded by N's digits? |
+| `extra` | Problem-specific state (sum, flags, mask…) |
+
+---
+
+### The Tight Constraint
+
+
+N = 357
+
+At each position, two paths:
+
+  Pick d < N[pos]  →  tight becomes FALSE (now FREE)
+                       rest of digits can be anything 0-9
+
+  Pick d = N[pos]  →  tight stays TRUE
+                       still constrained by next digit of N
+
+  Pick d > N[pos]  →  SKIP (would exceed N)
+
+
+int limit = tight ? N[pos] : 9;
+for (int d = 0; d <= limit; d++) {
+    boolean newTight = tight && (d == limit);
+    // recurse with newTight
+}
+
+
+---
+
+### The Universal Template
+
+```java
+String s = String.valueOf(n);
+Integer[][][] memo = new Integer[s.length()][2][EXTRA_SIZE];
+
+int solve(int pos, int tight, int extra) {
+    if (pos == s.length()) return isValid(extra) ? 1 : 0;
+
+    if (memo[pos][tight][extra] != null)
+        return memo[pos][tight][extra];
+
+    int limit = tight == 1 ? (s.charAt(pos) - '0') : 9;
+    int result = 0;
+
+    for (int d = 0; d <= limit; d++) {
+        int newTight = (tight == 1 && d == limit) ? 1 : 0;
+        int newExtra = update(extra, d);  // problem-specific
+        result += solve(pos + 1, newTight, newExtra);
+    }
+
+    return memo[pos][tight][extra] = result;
+}
+// Start: solve(0, 1, initialExtra)
+
+────────────────────
+
+1. Count Numbers with Unique Digits 🟡
+
+LeetCode #357 — Medium
+
+Count numbers with all unique digits in range [0, 10^n].
+n=2 → 91  (0 to 99, all with unique digits)
+
+Key Insight — Combinatorics Not Full DP
+
+1-digit:  0-9                     → 10
+2-digit:  first=9 (1-9), rest=9   → 9×9 = 81
+3-digit:  9 × 9 × 8               → 648
+...
+
+Each new digit: availableDigits-- (one fewer choice)
+
+❓ Why Second Digit = 9 Not 8?
+
+First digit: 1-9 (no zero) → 9 choices
+Second digit: 0-9 minus first digit → 9 choices (zero IS available)
+
+Example: first=3 → second can be 0,1,2,4,5,6,7,8,9 → 9 ✅
+(removed 3, but gained back 0)
+
+4-Step Breakdown
+
+┌────────────┬────────────────────────────────────────────────┐
+│ Step       │ Answer                                         │
+├────────────┼────────────────────────────────────────────────┤
+│ State      │ uniqueDigits = count of i-digit unique numbers │
+├────────────┼────────────────────────────────────────────────┤
+│ Recurrence │ uniqueDigits *= availableDigits--              │
+├────────────┼────────────────────────────────────────────────┤
+│ Base       │ 1-digit = 10                                   │
+├────────────┼────────────────────────────────────────────────┤
+│ Answer     │ Sum across all digit lengths                   │
+└────────────┴────────────────────────────────────────────────┘
+
+Solution
+
+class Solution {
+    public int countNumbersWithUniqueDigits(int n) {
+        if (n == 0) return 1;
+        int result = 10;
+        int uniqueDigits = 9;
+        int availableDigits = 9;
+        for (int i = 2; i <= n; i++) {
+            uniqueDigits *= availableDigits;
+            result += uniqueDigits;
+            availableDigits--;
+        }
+        return result;
+    }
+}
+
+────────────────────
+
+2. Numbers At Most N Given Digit Set 🔴
+
+LeetCode #902 — Hard
+
+digits = ["1","3","5","7"],  N = 357  →  48
+Build numbers using only the given digits, count how many ≤ N.
+
+Key Insight — Split Into Two Cases
+
+Case 1: Shorter than N All L-digit numbers (L < len(N)) are automatically ≤ N. Count = D^1 + D^2 + ... + D^(len-1)    where D = digits.length
+
+Case 2: Same length as N (tight constraint) Go position by position:
+    Count digits < N[pos]  →  each × D^remaining
+    If N[pos] in set       →  stay tight, continue
+    If N[pos] not in set   →  tight path dies, stop If all positions matched → add 1 for N itself
+
+❓ Why "smaller × D^remaining"?
+
+Picking d < N[pos] → we're now FREE.
+The remaining positions each have D choices freely.
+→ D × D × ... = D^remaining combinations ✅
+
+4-Step Breakdown
+
+┌────────────┬───────────────────────────────────────────────────┐
+│ Step       │ Answer                                            │
+├────────────┼───────────────────────────────────────────────────┤
+│ State      │ Position + tight (implicit in loop)               │
+├────────────┼───────────────────────────────────────────────────┤
+│ Recurrence │ count += smallerDigits × D^remaining per position │
+├────────────┼───────────────────────────────────────────────────┤
+│ Base       │ Shorter numbers = D^1 + ... + D^(k-1)             │
+├────────────┼───────────────────────────────────────────────────┤
+│ Answer     │ Sum of all cases                                  │
+└────────────┴───────────────────────────────────────────────────┘
+
+Solution
+
+class Solution {
+    public int atMostNGivenDigitSet(String[] digits, int n) {
+        String s = String.valueOf(n);
+        int k = s.length(), D = digits.length;
+        int result = 0;
+
+        // Case 1: shorter numbers
+        for (int L = 1; L < k; L++) {
+            int power = 1;
+            for (int i = 0; i < L; i++) power *= D;
+            result += power;
+        }
+
+        // Case 2: same-length (tight)
+        for (int i = 0; i < k; i++) {
+            int smaller = 0;
+            for (String d : digits)
+                if (d.charAt(0) < s.charAt(i)) smaller++;
+
+            int power = 1;
+            for (int j = 0; j < k - 1 - i; j++) power *= D;
+            result += smaller * power;
+
+            boolean found = false;
+            for (String d : digits)
+                if (d.charAt(0) == s.charAt(i)) { found = true; break; }
+
+            if (!found) return result;
+            if (i == k - 1) result++;
+        }
+
+        return result;
+    }
+}
+
+Trace —  digits=["1","3","5","7"] ,  N=357 
+
+k=3, D=4
+
+Case 1 (shorter): L=1: 4 → result=4 L=2: 16 → result=20
+
+Case 2 (tight): i=0: N[0]='3', smaller={1}→1,  power=16 → result=36, '3' found ✅ i=1: N[1]='5', smaller={1,3}→2, power=4  → result=44, '5' found ✅ i=2: N[2]='7', smaller={1,3,5}→3, power=1 → result=47, '7' found ✅
+                 last position → result++ → 48
+
+return 48 ✅
+
+────────────────────
+
+3. Digit DP Template — General Pattern 🔴
+
+❓ When To Use Template vs Iterative?
+
+Simple structure (like #902): → Iterative is fine — manual counting per position
+
+Complex extra state: → Use recursive + memoization template → Works for ANY digit DP problem without redesigning
+
+Template Applied — Count Numbers Containing Digit '7'
+
+class Solution {
+    String s;
+    Integer[][][] memo;
+
+    public int countWith7(int n) {
+        s = String.valueOf(n);
+        memo = new Integer[s.length()][2][2];
+        return solve(0, 1, 0);
+    }
+
+    int solve(int pos, int tight, int has7) {
+        if (pos == s.length()) return has7;
+        if (memo[pos][tight][has7] != null)
+            return memo[pos][tight][has7];
+
+        int limit = tight == 1 ? (s.charAt(pos) - '0') : 9;
+        int result = 0;
+        for (int d = 0; d <= limit; d++) {
+            int newTight = (tight == 1 && d == limit) ? 1 : 0;
+            int newHas7  = (has7 == 1 || d == 7) ? 1 : 0;
+            result += solve(pos + 1, newTight, newHas7);
+        }
+        return memo[pos][tight][has7] = result;
+    }
+}
+
+────────────────────
+
+📊 Digit DP Pattern Summary
+
+┌────────────────────────────┬────────────────────┬─────────────────┐
+│ Problem                    │ Extra State        │ Approach        │
+├────────────────────────────┼────────────────────┼─────────────────┤
+│ Count Unique Digits (#357) │ none               │ combinatorics   │
+├────────────────────────────┼────────────────────┼─────────────────┤
+│ Numbers At Most N (#902)   │ none               │ iterative tight │
+├────────────────────────────┼────────────────────┼─────────────────┤
+│ Has digit '7'              │ has7 (boolean)     │ template + memo │
+├────────────────────────────┼────────────────────┼─────────────────┤
+│ Digit sum = K              │ remainingSum (int) │ template + memo │
+├────────────────────────────┼────────────────────┼─────────────────┤
+│ No adjacent same digits    │ lastDigit (int)    │ template + memo │
+└────────────────────────────┴────────────────────┴─────────────────┘
+
+────────────────────
+
+✅ Digit DP Completion Checklist
+
+✓ Count Numbers with Unique Digits (#357)
+✓ Numbers At Most N Given Digit Set (#902)
+✓ Universal Template (has7 example)
+
+────────────────────
+
+🚀 Next Up: Bitmask DP
+When the state is "which subset of items have I used?"
+
+────────────────────
