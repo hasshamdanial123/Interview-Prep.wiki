@@ -3541,3 +3541,667 @@ b       [ F   F   F   F   F   T ] ✅
 > Problems that mix multiple DP techniques together.
 
 ────────────────────
+---
+
+## 🔀 Phase 3 — Combined Patterns
+
+---
+
+### What Are Combined Patterns?
+
+Previous sections each had ONE core technique.
+Combined Pattern problems require **mixing two or more techniques**:
+
+```
+Max Profit in Job Scheduling → Binary Search + DP
+Stone Game                   → Interval DP + Game Theory
+House Robber III             → Tree Traversal + DP
+Binary Tree Max Path Sum     → Tree Traversal + DP
+```
+
+The hardest part is **recognising which patterns to combine**.
+
+---
+
+### 1. Maximum Profit in Job Scheduling 🔴
+
+> [LeetCode #1235](https://leetcode.com/problems/maximum-profit-in-job-scheduling/) — Hard
+
+Pick **non-overlapping jobs** for **maximum profit**.
+
+```
+startTime = [1,2,3,3]
+endTime   = [3,4,5,6]
+profit    = [50,10,40,70]
+Answer = 120  (job 0: profit 50 + job 3: profit 70)
+```
+
+#### Why Binary Search + DP?
+
+```
+dp[i] = max profit considering first i jobs (sorted by endTime)
+
+At each job i:
+  Skip job i → dp[i] = dp[i-1]
+  Take job i → dp[i] = profit[i] + dp[j]
+               where j = last job ending BEFORE job i starts
+
+Finding j requires binary search → O(log n) per job
+```
+
+#### Why Sort By EndTime?
+
+```
+We want "last job that doesn't overlap with job i".
+Non-overlap: job j's endTime <= job i's startTime.
+
+Sorted by endTime → binary search finds rightmost valid j in O(log n) ✅
+```
+
+#### Why Binary Search Works Here?
+
+```
+Without binary search: scan all previous jobs → O(n²)
+With binary search: endTimes are sorted → find last valid in O(log n) ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int jobScheduling(int[] startTime, int[] endTime, int[] profit) {
+        int n = startTime.length;
+        int[][] jobs = new int[n][3];
+        for (int i = 0; i < n; i++)
+            jobs[i] = new int[]{endTime[i], startTime[i], profit[i]};
+        Arrays.sort(jobs, (a, b) -> a[0] - b[0]);
+
+        int[] dp = new int[n + 1];
+        for (int i = 1; i <= n; i++) {
+            int end = jobs[i-1][0], start = jobs[i-1][1], prof = jobs[i-1][2];
+            int lo = 0, hi = i - 1;
+            while (lo < hi) {
+                int mid = (lo + hi + 1) / 2;
+                if (jobs[mid-1][0] <= start) lo = mid;
+                else hi = mid - 1;
+            }
+            dp[i] = Math.max(dp[i-1], dp[lo] + prof);
+        }
+        return dp[n];
+    }
+}
+```
+
+#### Trace
+
+```
+After sort: [[3,1,50],[4,2,10],[5,3,40],[6,3,70]]
+
+dp[1] = max(0, 0+50)  = 50
+dp[2] = max(50, 0+10) = 50
+dp[3] = max(50, 50+40)= 90
+dp[4] = max(90, 50+70)= 120 ✅
+```
+
+---
+
+### 2. Stone Game 🟡
+
+> [LeetCode #877](https://leetcode.com/problems/stone-game/) — Medium
+
+Two players take turns picking from either **end** of piles. Most stones wins. Alex goes first. Does Alex always win?
+
+#### Math Trick — Always True
+
+```
+Even number of piles → label odd/even positions.
+One group always has more stones.
+Alex goes first → can always force taking the better group.
+Answer is always true ✅
+```
+
+#### DP Solution (General Version)
+
+```
+dp[i][j] = score difference (current player - other player)
+           playing optimally on piles[i..j]
+
+Pick left:  piles[i] - dp[i+1][j]  (I gain piles[i], opponent plays rest)
+Pick right: piles[j] - dp[i][j-1]
+dp[i][j] = max of both
+
+Base case: dp[i][i] = piles[i]
+Answer: dp[0][n-1] > 0
+```
+
+#### ❓ Why Subtract dp[i+1][j]?
+
+```
+"I gain piles[i], then my opponent plays optimally on [i+1,j]"
+dp[i+1][j] = opponent's advantage from that point.
+Subtracting flips the perspective to MY advantage. ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    public boolean stoneGame(int[] piles) {
+        int n = piles.length;
+        int[][] dp = new int[n][n];
+        for (int i = 0; i < n; i++) dp[i][i] = piles[i];
+        for (int len = 2; len <= n; len++)
+            for (int i = 0; i <= n - len; i++) {
+                int j = i + len - 1;
+                dp[i][j] = Math.max(
+                    piles[i] - dp[i+1][j],
+                    piles[j] - dp[i][j-1]
+                );
+            }
+        return dp[0][n-1] > 0;
+    }
+}
+```
+
+#### Trace — `piles=[5,3,4,5]`
+
+```
+Length 1: dp[0][0]=5, dp[1][1]=3, dp[2][2]=4, dp[3][3]=5
+Length 2: dp[0][1]=2, dp[1][2]=1, dp[2][3]=1
+Length 3: dp[0][2]=4, dp[1][3]=4
+Length 4: dp[0][3]=max(5-4, 5-4)=1 > 0 ✅
+```
+
+---
+
+### 3. House Robber III 🟡
+
+> [LeetCode #337](https://leetcode.com/problems/house-robber-iii/) — Medium
+
+Houses arranged as binary tree. Can't rob parent and child. Max money?
+
+```
+    3
+   / \
+  2   3
+   \   \
+    3   1
+Answer = 7  (rob 3 + 3 + 1)
+```
+
+#### Why Tree DP?
+
+```
+Array DP: dp[i] depends on dp[i-1] → fill left to right
+Tree DP:  dp[node] depends on children → fill bottom to top (post-order)
+```
+
+#### Why Two Values Per Node?
+
+```
+ROB this node  → children MUST be skipped
+SKIP this node → children can be robbed OR skipped
+
+Parent needs BOTH values to make its own decision.
+→ return [rob, skip] at every node ✅
+```
+
+#### Recurrence
+
+```
+rob  = node.val + left[1] + right[1]   (rob node, skip children)
+skip = max(left[0],left[1]) + max(right[0],right[1])  (best of each child)
+```
+
+#### Solution
+
+```java
+class Solution {
+    public int rob(TreeNode root) {
+        int[] result = solve(root);
+        return Math.max(result[0], result[1]);
+    }
+
+    private int[] solve(TreeNode node) {
+        if (node == null) return new int[]{0, 0};
+        int[] left  = solve(node.left);
+        int[] right = solve(node.right);
+        int rob  = node.val + left[1] + right[1];
+        int skip = Math.max(left[0], left[1]) + Math.max(right[0], right[1]);
+        return new int[]{rob, skip};
+    }
+}
+```
+
+#### Trace
+
+```
+solve(3 leaf): [3,0]
+solve(1 leaf): [1,0]
+solve(2): rob=2+0+0=2, skip=max(0,0)+max(3,0)=3 → [2,3]
+solve(3 right): rob=3+0+0=3, skip=0+max(1,0)=1 → [3,1]
+solve(3 root): rob=3+3+1=7, skip=max(2,3)+max(3,1)=3+3=6 → [7,6]
+max(7,6) = 7 ✅
+```
+
+---
+
+### 4. Binary Tree Maximum Path Sum 🔴
+
+> [LeetCode #124](https://leetcode.com/problems/binary-tree-maximum-path-sum/) — Hard
+
+Find path in binary tree with **maximum sum**. Path can start/end anywhere.
+
+```
+    -10
+    /  \
+   9    20
+       /  \
+      15    7
+Answer = 42  (15→20→7)
+```
+
+#### ❓ Why Two Different Calculations Per Node?
+
+```
+1. Max gain UPWARD (return to parent):
+   Can only use ONE side (can't bend AND go up)
+   gain = node.val + max(leftGain, rightGain, 0)
+
+2. Max path THROUGH this node (update global answer):
+   Can use BOTH sides — this is the bend point
+   path = node.val + max(leftGain,0) + max(rightGain,0)
+```
+
+#### ❓ Why max(..., 0)?
+
+```
+Negative subtree sum → worse than not including it.
+max(gain, 0) = skip negative subtrees. ✅
+```
+
+#### ❓ Why Update Global At Every Node?
+
+```
+The best path could bend at ANY node — not just root.
+Must check every possible bend point. ✅
+```
+
+#### Solution
+
+```java
+class Solution {
+    int globalMax = Integer.MIN_VALUE;
+
+    public int maxPathSum(TreeNode root) {
+        solve(root);
+        return globalMax;
+    }
+
+    private int solve(TreeNode node) {
+        if (node == null) return 0;
+        int leftGain  = Math.max(solve(node.left), 0);
+        int rightGain = Math.max(solve(node.right), 0);
+        globalMax = Math.max(globalMax, node.val + leftGain + rightGain);
+        return node.val + Math.max(leftGain, rightGain);
+    }
+}
+```
+
+#### Trace
+
+```
+solve(9):  globalMax=9,  return 9
+solve(15): globalMax=15, return 15
+solve(7):  globalMax=15, return 7
+solve(20): leftGain=15, rightGain=7
+           globalMax=max(15, 20+15+7)=42 ✅
+           return 20+15=35
+solve(-10): leftGain=9, rightGain=35
+            globalMax=max(42,-10+9+35)=42
+            return -10+35=25
+Answer=42 ✅
+```
+
+---
+
+### House Robber III vs Max Path Sum
+
+| | House Robber III | Max Path Sum |
+|---|---|---|
+| **Returns** | `[rob, skip]` | single gain upward |
+| **Global answer** | `max` at root only | updated at every node |
+| **Constraint** | can't rob parent+child | can only bend once |
+| **Children** | must choose rob or skip | take positive gains only |
+
+---
+
+## 📊 Combined Patterns Summary
+
+| Problem | Techniques Combined | Key Insight |
+|---|---|---|
+| Job Scheduling | DP + Binary Search | sort by endTime, binary search for last valid job |
+| Stone Game | Interval DP + Game Theory | score diff = my gain - opponent's optimal |
+| House Robber III | Tree + DP | return `[rob,skip]` bottom-up |
+| Max Path Sum | Tree + DP | two calculations: upward gain vs bent path |
+
+---
+
+## ✅ Combined Patterns Completion Checklist
+
+- [x] Maximum Profit in Job Scheduling
+- [x] Stone Game
+- [x] House Robber III
+- [x] Binary Tree Maximum Path Sum
+
+---
+
+> ## 🚀 Next Up: Phase 4 — Expert Problems
+> Digit DP, Bitmask DP, DP on Graphs
+
+────────────────────
+
+Paste after Hard String DP section. Ready for Phase 4? 🚀
+
+---
+
+## 🔡 Phase 3 — Hard String DP
+
+---
+
+### What Is Hard String DP?
+
+LCS and Edit Distance were "medium" string DP — two plain strings, simple match/no-match.
+
+Hard String DP is harder because:
+```
+1. Special characters (*, ?, .) add branching logic
+2. Recurrence has more cases
+3. State design requires careful thought
+```
+
+---
+
+### 1. Distinct Subsequences 🔴
+
+> [LeetCode #115](https://leetcode.com/problems/distinct-subsequences/) — Hard
+
+Count **how many ways** `t` appears as a subsequence of `s`.
+
+```
+s = "rabbbit",  t = "rabbit"
+Answer = 3
+
+Way 1: rabb_bit  (skip 3rd b)
+Way 2: rab_bbit  (skip 2nd b)
+Way 3: ra_bbbit  (skip 1st b)
+```
+
+#### ❓ Why Match Has TWO Options?
+
+```
+When s[i-1] == t[j-1], you can:
+  USE this char → dp[i-1][j-1]  (both chars consumed)
+  SKIP this char → dp[i-1][j]   (ignore s[i], keep looking)
+
+Why both?
+  Multiple s chars might match the same t char.
+  You want to COUNT ALL ways → try both and ADD. ✅
+```
+
+#### ❓ Why No-Match Has ONE Option?
+
+```
+When s[i-1] != t[j-1]:
+  Can't use this s char → only option is SKIP
+  dp[i][j] = dp[i-1][j]
+```
+
+#### ❓ Why dp[i][0]=1 and dp[0][j]=0?
+
+```
+dp[i][0] = 1: empty t is always a subsequence (1 way: take nothing)
+dp[0][j] = 0: empty s can't contain non-empty t
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = ways `s[0..i-1]` contains `t[0..j-1]` as subsequence |
+| **Recurrence** | match → `dp[i-1][j-1] + dp[i-1][j]` · no match → `dp[i-1][j]` |
+| **Base Cases** | `dp[i][0]=1` · `dp[0][j]=0` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public int numDistinct(String s, String t) {
+        int m = s.length(), n = t.length();
+        int[][] dp = new int[m + 1][n + 1];
+        for (int i = 0; i <= m; i++) dp[i][0] = 1;
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++) {
+                dp[i][j] = dp[i-1][j];
+                if (s.charAt(i-1) == t.charAt(j-1))
+                    dp[i][j] += dp[i-1][j-1];
+            }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s="rabbbit"`, `t="rabbit"`
+
+```
+         ""  r  a  b  b  i  t
+""      [ 1  0  0  0  0  0  0 ]
+r       [ 1  1  0  0  0  0  0 ]
+a       [ 1  1  1  0  0  0  0 ]
+b       [ 1  1  1  1  0  0  0 ]
+b       [ 1  1  1  2  1  0  0 ]
+b       [ 1  1  1  3  3  0  0 ]
+i       [ 1  1  1  3  3  3  0 ]
+t       [ 1  1  1  3  3  3  3 ] ✅
+```
+
+#### LCS vs Distinct Subsequences
+
+| | LCS | Distinct Subsequences |
+|---|---|---|
+| **Match** | `dp[i-1][j-1]+1` | `dp[i-1][j-1]+dp[i-1][j]` |
+| **No match** | `max(dp[i-1][j], dp[i][j-1])` | `dp[i-1][j]` |
+| **Goal** | longest | count all ways |
+
+---
+
+### 2. Wildcard Matching 🔴
+
+> [LeetCode #44](https://leetcode.com/problems/wildcard-matching/) — Hard
+
+```
+'?' → matches exactly ONE character (any)
+'*' → matches ZERO or more characters (any)
+
+s="adceb", p="*a*b"  → true  ✅
+s="aab",   p="c*a*b" → false ❌
+```
+
+#### ❓ How Does `*` Work In DP?
+
+```
+'*' can match zero or more of ANYTHING.
+
+Option A — zero chars:
+  Ignore '*', move past it in pattern
+  dp[i][j] = dp[i][j-1]
+
+Option B — one+ chars:
+  '*' consumed s[i-1], might consume more
+  dp[i][j] = dp[i-1][j]
+  (j stays same because '*' can still consume more)
+```
+
+#### ❓ Why dp[i-1][j] For "More Chars"?
+
+```
+dp[i-1][j] = same pattern (j unchanged, '*' still there), one less s char.
+'*' stays in pattern → can keep consuming.
+
+Unrolls like a chain:
+dp[4][1] → dp[3][1] → dp[2][1] → dp[1][1] → dp[0][1]
+'*' effectively consumed all chars one by one. ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = does `s[0..i-1]` match `p[0..j-1]`? |
+| **Recurrence** | `*` → `dp[i][j-1] \|\| dp[i-1][j]` · else → `dp[i-1][j-1] && match` |
+| **Base Cases** | `dp[0][0]=true` · `dp[0][j]=dp[0][j-1] && p[j-1]=='*'` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public boolean isMatch(String s, String p) {
+        int m = s.length(), n = p.length();
+        boolean[][] dp = new boolean[m + 1][n + 1];
+        dp[0][0] = true;
+        for (int j = 1; j <= n; j++)
+            dp[0][j] = dp[0][j-1] && p.charAt(j-1) == '*';
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++) {
+                if (p.charAt(j-1) == '*')
+                    dp[i][j] = dp[i][j-1] || dp[i-1][j];
+                else
+                    dp[i][j] = dp[i-1][j-1] &&
+                               (p.charAt(j-1) == '?' || s.charAt(i-1) == p.charAt(j-1));
+            }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s="adceb"`, `p="*a*b"`
+
+```
+        ""    *    a    *    b
+""    [  T    T    F    F    F ]
+a     [  F    T    T    T    F ]
+d     [  F    T    F    T    F ]
+c     [  F    T    F    T    F ]
+e     [  F    T    F    T    F ]
+b     [  F    T    F    T    T ] ✅
+```
+
+---
+
+### 3. Regular Expression Matching 🔴
+
+> [LeetCode #10](https://leetcode.com/problems/regular-expression-matching/) — Hard
+
+```
+'.'  → matches exactly ONE character (any)
+'*'  → matches ZERO or more of the PRECEDING character
+
+s="aab",  p="c*a*b"  → true  ('c*'=zero c's, 'a*'=two a's, 'b'='b') ✅
+s="aa",   p="a*"     → true  ('a*' = two a's) ✅
+```
+
+#### ❓ Wildcard `*` vs Regex `*`
+
+```
+Wildcard: '*' alone = zero or more of ANYTHING
+Regex:    'x*'      = zero or more of 'x' specifically
+          '.*'      = zero or more of ANY char
+
+Key: regex '*' is ALWAYS paired with the char before it.
+```
+
+#### ❓ Why Zero Chars Uses dp[i][j-2] Not dp[i][j-1]?
+
+```
+Pattern 'x*' is a PAIR (two chars).
+Skipping zero occurrences = skip the entire pair.
+j-1 = '*', j-2 = 'x' → skip both = dp[i][j-2] ✅
+```
+
+#### ❓ Why More Chars Requires Char Match?
+
+```
+Wildcard '*' matches anything → no char match needed.
+Regex 'x*' only matches 'x' → must check s[i-1] == p[j-2] (or p[j-2]=='.')
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dp[i][j]` = does `s[0..i-1]` match `p[0..j-1]`? |
+| **Recurrence** | `*` → `dp[i][j-2] \|\| (charMatch && dp[i-1][j])` · else → `dp[i-1][j-1] && match` |
+| **Base Cases** | `dp[0][0]=true` · `dp[0][j]=dp[0][j-2]` if `p[j-1]=='*'` |
+| **Answer** | `return dp[m][n]` |
+
+#### Solution
+
+```java
+class Solution {
+    public boolean isMatch(String s, String p) {
+        int m = s.length(), n = p.length();
+        boolean[][] dp = new boolean[m + 1][n + 1];
+        dp[0][0] = true;
+        for (int j = 2; j <= n; j++)
+            if (p.charAt(j-1) == '*')
+                dp[0][j] = dp[0][j-2];
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++) {
+                if (p.charAt(j-1) == '*') {
+                    dp[i][j] = dp[i][j-2];
+                    if (p.charAt(j-2) == '.' || s.charAt(i-1) == p.charAt(j-2))
+                        dp[i][j] = dp[i][j] || dp[i-1][j];
+                } else {
+                    dp[i][j] = dp[i-1][j-1] &&
+                               (p.charAt(j-1) == '.' || s.charAt(i-1) == p.charAt(j-1));
+                }
+            }
+        return dp[m][n];
+    }
+}
+```
+
+#### Trace — `s="aab"`, `p="c*a*b"`
+
+```
+         ""   c   *   a   *   b
+""      [ T   F   T   F   T   F ]
+a       [ F   F   F   T   T   F ]
+a       [ F   F   F   F   T   F ]
+b       [ F   F   F   F   F   T ] ✅
+```
+
+---
+
+## 📊 Hard String DP Pattern Summary
+
+| Problem | Match | No Match / Special | dp type |
+|---|---|---|---|
+| Distinct Subsequences | `dp[i-1][j-1]+dp[i-1][j]` | `dp[i-1][j]` | `int` |
+| Wildcard Matching | `dp[i-1][j-1]` | `*`: `dp[i][j-1]\|\|dp[i-1][j]` | `boolean` |
+| Regex Matching | `dp[i-1][j-1]` | `x*`: `dp[i][j-2]\|\|(match&&dp[i-1][j])` | `boolean` |
+
+---
+
+## ✅ Hard String DP Completion Checklist
+
+- [x] Distinct Subsequences
+- [x] Wildcard Matching
+- [x] Regular Expression Matching
+
+---
+
+> ## 🚀 Next Up: Combined Patterns
+> Problems that mix multiple DP techniques together.
