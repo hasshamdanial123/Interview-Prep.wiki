@@ -4836,3 +4836,215 @@ class Solution {
 When the state is "which subset of items have I used?"
 
 ────────────────────
+---
+
+## 🎭 Phase 4 — Bitmask DP
+
+---
+
+### What Is Bitmask DP?
+
+Use when you need to track **which subset of items** have been used.
+
+
+n items → represent "which are used" as bits in an integer
+
+mask = 0110  →  items {1, 2} included  (bits 1 and 2 set)
+mask = 1111  →  all 4 items included
+mask = 0000  →  nothing included
+
+
+---
+
+### The 4 Essential Bit Operations
+
+```java
+// Check if item i is in mask
+((mask >> i) & 1) == 1
+
+// Add item i to mask
+mask | (1 << i)
+
+// Remove item i from mask
+mask ^ (1 << i)      // only when i IS in mask
+mask & ~(1 << i)     // safe always
+
+// Is mask full? (all n items used)
+mask == (1 << n) - 1
+
+────────────────────
+
+When To Use It?
+
+✅ Must track which items from a set have been used
+✅ n is small (n ≤ 20), because 2^n states
+✅ Order of selection matters
+✅ Need to count or optimize over all subsets/orderings
+
+────────────────────
+
+1. Travelling Salesman Problem (TSP) 🔴
+
+Classic Bitmask DP — Hard
+
+Visit all n cities exactly once, return to start, minimize total distance.
+
+❓ Why Brute Force Fails?
+
+n cities → n! routes
+n=15: 1.3 trillion → too slow
+
+Bitmask DP: O(n² × 2^n)
+n=15: 15² × 2^15 ≈ 7 million → fine ✅
+
+4-Step Breakdown
+
+┌────────────┬──────────────────────────────────────────────────────────────────────────┐
+│ Step       │ Answer                                                                   │
+├────────────┼──────────────────────────────────────────────────────────────────────────┤
+│ State      │ dp[mask][i] = min cost visiting cities in mask, ending at city i         │
+├────────────┼──────────────────────────────────────────────────────────────────────────┤
+│ Recurrence │ dp[mask][i] = min(dp[mask^(1<<i)][j] + dist[j][i]) for all j in prevMask │
+├────────────┼──────────────────────────────────────────────────────────────────────────┤
+│ Base       │ dp[1<<0][0] = 0 (start at city 0, cost 0)                                │
+├────────────┼──────────────────────────────────────────────────────────────────────────┤
+│ Answer     │ min(dp[full][i] + dist[i][0]) for all i                                  │
+└────────────┴──────────────────────────────────────────────────────────────────────────┘
+
+Solution
+
+class TSP {
+    public int tsp(int[][] dist) {
+        int n = dist.length;
+        int full = (1 << n) - 1;
+        int[][] dp = new int[1 << n][n];
+        for (int[] row : dp) Arrays.fill(row, Integer.MAX_VALUE / 2);
+        dp[1][0] = 0;
+
+        for (int mask = 1; mask <= full; mask++) {
+            for (int i = 0; i < n; i++) {
+                if ((mask & (1 << i)) == 0) continue;
+                if (dp[mask][i] == Integer.MAX_VALUE / 2) continue;
+                for (int j = 0; j < n; j++) {
+                    if ((mask & (1 << j)) != 0) continue;
+                    int newMask = mask | (1 << j);
+                    dp[newMask][j] = Math.min(dp[newMask][j],
+                                              dp[mask][i] + dist[i][j]);
+                }
+            }
+        }
+
+        int ans = Integer.MAX_VALUE;
+        for (int i = 1; i < n; i++)
+            ans = Math.min(ans, dp[full][i] + dist[i][0]);
+        return ans;
+    }
+}
+
+Trace — 3 Cities
+
+dist: 0→1=10, 0→2=15, 1→2=12
+
+dp[001][0] = 0  (start)
+
+mask=001: 0→1: dp[011][1]=10 | 0→2: dp[101][2]=15
+mask=011: 1→2: dp[111][2]=22
+mask=101: 2→1: dp[111][1]=27
+
+Answer: dp[111][2]+dist[2][0]=22+15=37
+        dp[111][1]+dist[1][0]=27+10=37
+→ 37 ✅   Route: 0→1→2→0
+
+────────────────────
+
+2. Beautiful Arrangement 🟡
+
+LeetCode #526 — Medium
+
+Place 1 to n in positions 1 to n. At each position i, either  num%i==0  or  i%num==0 . Count valid arrangements.
+
+Key Insight — popcount = position
+
+mask = 0110 → 2 bits set → 2 numbers placed → filling position 3
+
+Position to fill next = Integer.bitCount(mask) + 1
+You don't need a separate position variable — mask encodes it! ✅
+
+4-Step Breakdown
+
+┌────────────┬──────────────────────────────────────────────────────────────────────────────┐
+│ Step       │ Answer                                                                       │
+├────────────┼──────────────────────────────────────────────────────────────────────────────┤
+│ State      │ dp[mask] = ways to arrange numbers in mask in first popcount(mask) positions │
+├────────────┼──────────────────────────────────────────────────────────────────────────────┤
+│ Recurrence │ For each i in mask: if valid at pos → dp[mask] += dp[mask^(1<<i)]            │
+├────────────┼──────────────────────────────────────────────────────────────────────────────┤
+│ Base       │ dp[0] = 1                                                                    │
+├────────────┼──────────────────────────────────────────────────────────────────────────────┤
+│ Answer     │ dp[(1<<n)-1]                                                                 │
+└────────────┴──────────────────────────────────────────────────────────────────────────────┘
+
+Solution
+
+class Solution {
+    public int countArrangement(int n) {
+        int[] dp = new int[1 << n];
+        dp[0] = 1;
+        for (int mask = 1; mask < (1 << n); mask++) {
+            int pos = Integer.bitCount(mask);
+            for (int i = 0; i < n; i++) {
+                if ((mask & (1 << i)) == 0) continue;
+                int num = i + 1;
+                if (num % pos == 0 || pos % num == 0)
+                    dp[mask] += dp[mask ^ (1 << i)];
+            }
+        }
+        return dp[(1 << n) - 1];
+    }
+}
+
+Trace — n=3
+
+dp[000]=1
+dp[001]=1  (num=1, pos=1: 1%1=0✅)
+dp[010]=1  (num=2, pos=1: 2%1=0✅)
+dp[100]=1  (num=3, pos=1: 3%1=0✅)
+dp[011]=2  (num=1@pos2: 2%1✅ + num=2@pos2: 2%2✅)
+dp[101]=1  (num=1@pos2: 2%1✅ | num=3@pos2: ❌)
+dp[110]=1  (num=2@pos2: 2%2✅ | num=3@pos2: ❌)
+dp[111]=3  (num=1@pos3: 3%1✅ + num=3@pos3: 3%3✅×dp[011])
+→ 3 ✅
+
+────────────────────
+
+📊 Bitmask DP Pattern Summary
+
+┌───────────────────────┬──────────────────┬────────────────────┐
+│ Problem               │ State            │ Goal               │
+├───────────────────────┼──────────────────┼────────────────────┤
+│ TSP                   │ dp[mask][i] (2D) │ minimize cost      │
+├───────────────────────┼──────────────────┼────────────────────┤
+│ Beautiful Arrangement │ dp[mask] (1D)    │ count arrangements │
+└───────────────────────┴──────────────────┴────────────────────┘
+
+┌─────────────────┬─────────────────────────────────────────────────┐
+│ Pattern         │ When to use                                     │
+├─────────────────┼─────────────────────────────────────────────────┤
+│ 2D: dp[mask][i] │ when current item matters (TSP — "where am I?") │
+├─────────────────┼─────────────────────────────────────────────────┤
+│ 1D: dp[mask]    │ when position = popcount(mask) encodes enough   │
+└─────────────────┴─────────────────────────────────────────────────┘
+
+────────────────────
+
+✅ Bitmask DP Completion Checklist
+
+✓ Travelling Salesman Problem (TSP)
+✓ Beautiful Arrangement (#526)
+
+────────────────────
+
+🚀 Next Up: DP on Graphs
+Longest Path in DAG, Floyd-Warshall, Number of Ways to Reach Destination
+
+────────────────────
