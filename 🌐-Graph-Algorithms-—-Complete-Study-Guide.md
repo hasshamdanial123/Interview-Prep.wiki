@@ -879,3 +879,380 @@ Used in:
 - [x] Pacific Atlantic Water Flow (two reverse BFS)
 
 ---
+
+## 📌 Phase 4 — Shortest Paths
+
+---
+
+### When To Use Which Algorithm?
+
+| Algorithm | Edge Weights | Data Structure | Time |
+|---|---|---|---|
+| BFS | Unweighted (all 1) | Queue | O(V+E) |
+| 0-1 BFS | Only 0 or 1 | Deque | O(V+E) |
+| Dijkstra | Any (non-negative) | Priority Queue | O((V+E) log V) |
+| Bellman-Ford | Any (including negative) | Arrays | O(V×E) |
+
+---
+
+### 1. Dijkstra's Algorithm 🟡
+
+Find shortest path from a source to all nodes in a **weighted, non-negative** graph.
+
+#### ❓ Why BFS Fails On Weighted Graphs
+
+```
+BFS assumes all edges cost 1.
+With weights, BFS marks a node "done" too early.
+
+Example:
+  0 →(10)→ 1
+  0 →(1)→  2 →(1)→ 1
+
+BFS: dist[1]=10 (1 hop). Never revisits.
+Correct: dist[1]=2  (via 0→2→1). BFS misses this. ❌
+```
+
+#### ❓ Why Dijkstra Fails With Negative Edges
+
+```
+Dijkstra marks nodes as "permanently done" when popped.
+Assumes: more edges = more cost → no cheaper path found later.
+Negative edge breaks this — can DECREASE cost later.
+
+Fix: use Bellman-Ford instead.
+```
+
+#### The Greedy Rule
+
+```
+Always process the UNVISITED node with SMALLEST known distance.
+If it's the smallest, no future negative path can make it cheaper.
+(Only works when all edges ≥ 0)
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dist[i]` = shortest distance from source to node i |
+| **Recurrence** | `dist[v] = min(dist[v], dist[u] + weight(u→v))` |
+| **Base** | `dist[source] = 0`, all others = ∞ |
+| **Answer** | `dist[]` array |
+
+#### Template
+
+```java
+int[] dijkstra(int start, int n, List<List<int[]>> adj) {
+    int[] dist = new int[n];
+    Arrays.fill(dist, Integer.MAX_VALUE);
+    dist[start] = 0;
+
+    PriorityQueue<int[]> pq = new PriorityQueue<>((a,b) -> a[0]-b[0]);
+    pq.add(new int[]{0, start});
+    boolean[] visited = new boolean[n];
+
+    while (!pq.isEmpty()) {
+        int[] curr = pq.poll();
+        int d = curr[0], node = curr[1];
+
+        if (visited[node]) continue;
+        visited[node] = true;
+
+        for (int[] edge : adj.get(node)) {
+            int neighbour = edge[0], weight = edge[1];
+            if (d + weight < dist[neighbour]) {
+                dist[neighbour] = d + weight;
+                pq.add(new int[]{dist[neighbour], neighbour});
+            }
+        }
+    }
+    return dist;
+}
+```
+
+#### LeetCode — Network Delay Time 🟡
+> [LeetCode #743](https://leetcode.com/problems/network-delay-time/)
+
+```
+Signal sent from source k to all nodes.
+Return time until ALL nodes receive signal.
+= max(dist[]) after Dijkstra from k.
+= -1 if any node unreachable.
+```
+
+```java
+class Solution {
+    public int networkDelayTime(int[][] times, int n, int k) {
+        List<List<int[]>> adj = new ArrayList<>();
+        for (int i = 0; i <= n; i++) adj.add(new ArrayList<>());
+        for (int[] t : times)
+            adj.get(t[0]).add(new int[]{t[1], t[2]});
+
+        int[] dist = new int[n + 1];
+        Arrays.fill(dist, Integer.MAX_VALUE / 2);
+        dist[k] = 0;
+
+        PriorityQueue<int[]> pq = new PriorityQueue<>((a,b) -> a[0]-b[0]);
+        pq.add(new int[]{0, k});
+        boolean[] visited = new boolean[n + 1];
+
+        while (!pq.isEmpty()) {
+            int[] curr = pq.poll();
+            int d = curr[0], node = curr[1];
+            if (visited[node]) continue;
+            visited[node] = true;
+            for (int[] edge : adj.get(node)) {
+                int neighbour = edge[0], weight = edge[1];
+                if (d + weight < dist[neighbour]) {
+                    dist[neighbour] = d + weight;
+                    pq.add(new int[]{dist[neighbour], neighbour});
+                }
+            }
+        }
+
+        int maxDist = 0;
+        for (int i = 1; i <= n; i++) {
+            if (dist[i] == Integer.MAX_VALUE / 2) return -1;
+            maxDist = Math.max(maxDist, dist[i]);
+        }
+        return maxDist;
+    }
+}
+```
+
+---
+
+### 2. Bellman-Ford Algorithm 🔴
+
+Find shortest path with **negative edge weights**. Detects **negative cycles**.
+
+#### ❓ Why Dijkstra Breaks, Bellman-Ford Doesn't
+
+```
+Dijkstra: locks nodes permanently after popping.
+          A negative edge found later can't fix already-locked nodes.
+
+Bellman-Ford: never locks anything.
+              Relaxes ALL edges repeatedly → always corrects itself. ✅
+```
+
+#### ❓ Why n-1 Rounds?
+
+```
+Shortest path with n nodes has at most n-1 edges.
+After round i → guaranteed shortest path using ≤ i edges.
+After n-1 rounds → guaranteed shortest path overall. ✅
+```
+
+#### ❓ How To Detect Negative Cycle?
+
+```
+After n-1 rounds, run ONE more round.
+If any dist still decreases → negative cycle exists.
+(Legitimate paths can't improve after n-1 rounds)
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dist[i]` = shortest distance from source to node i |
+| **Recurrence** | Relax every edge: `dist[v] = min(dist[v], dist[u] + w)` |
+| **Base** | `dist[source] = 0`, all others = ∞ |
+| **Answer** | `dist[]` after n-1 rounds, null if negative cycle |
+
+#### Template
+
+```java
+int[] bellmanFord(int start, int n, int[][] edges) {
+    int[] dist = new int[n];
+    Arrays.fill(dist, Integer.MAX_VALUE / 2);
+    dist[start] = 0;
+
+    for (int i = 0; i < n - 1; i++) {
+        for (int[] edge : edges) {
+            int u = edge[0], v = edge[1], w = edge[2];
+            if (dist[u] + w < dist[v])
+                dist[v] = dist[u] + w;
+        }
+    }
+
+    // Negative cycle check
+    for (int[] edge : edges) {
+        int u = edge[0], v = edge[1], w = edge[2];
+        if (dist[u] + w < dist[v]) return null;  // negative cycle!
+    }
+
+    return dist;
+}
+```
+
+#### LeetCode — Cheapest Flights Within K Stops 🟡
+> [LeetCode #787](https://leetcode.com/problems/cheapest-flights-within-k-stops/)
+
+```
+Find cheapest flight from src to dst with AT MOST k stops.
+k stops = k+1 edges maximum.
+→ Run Bellman-Ford exactly k+1 rounds. ✅
+```
+
+#### ❓ Why Clone dist Into temp Each Round?
+
+```
+Without clone: updating dist[v] immediately affects dist[w] in SAME round.
+→ One round might use 2+ edges. Wrong count.
+
+With clone: each round uses ONLY values from previous round.
+→ Each round = exactly 1 more edge. ✅
+```
+
+```java
+class Solution {
+    public int findCheapestPrice(int n, int[][] flights, int src, int dst, int k) {
+        int[] dist = new int[n];
+        Arrays.fill(dist, Integer.MAX_VALUE / 2);
+        dist[src] = 0;
+
+        for (int i = 0; i <= k; i++) {
+            int[] temp = dist.clone();  // snapshot before this round
+            for (int[] flight : flights) {
+                int u = flight[0], v = flight[1], w = flight[2];
+                if (dist[u] + w < temp[v])
+                    temp[v] = dist[u] + w;
+            }
+            dist = temp;
+        }
+
+        return dist[dst] >= Integer.MAX_VALUE / 2 ? -1 : dist[dst];
+    }
+}
+```
+
+---
+
+### 3. 0-1 BFS 🟡
+
+Fastest shortest path when edge weights are **only 0 or 1**.
+
+#### The Core Idea
+
+```
+Weight 0 edge → add to FRONT of deque (same cost, process immediately)
+Weight 1 edge → add to BACK  of deque (costs more, process later)
+
+Deque stays sorted by distance automatically.
+No log n overhead of priority queue → O(V+E). ✅
+```
+
+#### ❓ Why Deque Stays Sorted
+
+```
+dist[front] ≤ dist[back] always.
+
+Adding 0-cost: dist[neighbour] = dist[curr] + 0 = dist[curr]
+  → same as current front → goes to front ✅
+
+Adding 1-cost: dist[neighbour] = dist[curr] + 1
+  → slightly more expensive → goes to back ✅
+```
+
+#### Template
+
+```java
+int[] bfs01(int start, int n, List<List<int[]>> adj) {
+    int[] dist = new int[n];
+    Arrays.fill(dist, Integer.MAX_VALUE);
+    dist[start] = 0;
+
+    Deque<Integer> deque = new ArrayDeque<>();
+    deque.addFirst(start);
+
+    while (!deque.isEmpty()) {
+        int node = deque.pollFirst();
+        for (int[] edge : adj.get(node)) {
+            int neighbour = edge[0], weight = edge[1];
+            int newDist = dist[node] + weight;
+            if (newDist < dist[neighbour]) {
+                dist[neighbour] = newDist;
+                if (weight == 0) deque.addFirst(neighbour);
+                else             deque.addLast(neighbour);
+            }
+        }
+    }
+    return dist;
+}
+```
+
+#### LeetCode — Minimum Cost Path In Grid 🔴
+> [LeetCode #1368](https://leetcode.com/problems/minimum-cost-to-make-at-least-one-valid-path-in-a-grid/)
+
+```
+Grid has arrows (1=right, 2=left, 3=down, 4=up).
+Follow arrow = cost 0. Change arrow = cost 1.
+Find minimum cost from (0,0) to (rows-1, cols-1).
+```
+
+```java
+class Solution {
+    public int minCost(int[][] grid) {
+        int rows = grid.length, cols = grid[0].length;
+        int[][] dist = new int[rows][cols];
+        for (int[] row : dist) Arrays.fill(row, Integer.MAX_VALUE);
+        dist[0][0] = 0;
+
+        int[][] dirs = {{0,1},{0,-1},{1,0},{-1,0}};
+        Deque<int[]> deque = new ArrayDeque<>();
+        deque.addFirst(new int[]{0, 0});
+
+        while (!deque.isEmpty()) {
+            int[] curr = deque.pollFirst();
+            int r = curr[0], c = curr[1];
+            for (int i = 0; i < 4; i++) {
+                int nr = r + dirs[i][0], nc = c + dirs[i][1];
+                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+                int cost = (grid[r][c] == i + 1) ? 0 : 1;
+                int newDist = dist[r][c] + cost;
+                if (newDist < dist[nr][nc]) {
+                    dist[nr][nc] = newDist;
+                    if (cost == 0) deque.addFirst(new int[]{nr, nc});
+                    else           deque.addLast(new int[]{nr, nc});
+                }
+            }
+        }
+        return dist[rows-1][cols-1];
+    }
+}
+```
+
+---
+
+## 📊 Phase 4 — Pattern Summary
+
+| Algorithm | Use When | Key Structure |
+|---|---|---|
+| BFS | Unweighted graph | Queue |
+| 0-1 BFS | Weights are only 0 or 1 | Deque (0→front, 1→back) |
+| Dijkstra | Non-negative weights | Priority Queue (min first) |
+| Bellman-Ford | Negative edges or limited hops | Arrays, relax n-1 times |
+
+### Bellman-Ford Variants
+
+```
+Standard:          relax n-1 times → all shortest paths
+K stops variant:   relax k+1 times → paths with ≤ k+1 edges
+Negative cycle:    relax n times → if dist still changes = cycle
+```
+
+---
+
+## ✅ Phase 4 Completion Checklist
+
+- [x] Dijkstra — weighted non-negative shortest path
+- [x] Network Delay Time (#743)
+- [x] Bellman-Ford — negative edges + negative cycle detection
+- [x] Cheapest Flights Within K Stops (#787)
+- [x] 0-1 BFS — weights only 0 or 1
+- [x] Minimum Cost Path in Grid (#1368)
+
+---
