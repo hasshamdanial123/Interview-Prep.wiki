@@ -1,17 +1,406 @@
+---
+
+## 🗺️ Full Roadmap
+
+| Phase | Topics |
+|---|---|
+| **Phase 1** — Foundations | Graph types, representations, terminology |
+| **Phase 2** — Core Traversals | BFS, DFS, Connected Components, Cycle Detection, Bipartite |
+| **Phase 3** — Grid Graphs | 01 Matrix, Flood Fill, Pacific Atlantic Water Flow |
+| **Phase 4** — Shortest Paths | Dijkstra, Bellman-Ford, 0-1 BFS |
+| **Phase 5** — Advanced | Topological Sort, Union-Find, MST, Tarjan's SCC |
+
+---
+
+## 📌 Phase 1 — Foundations
+
+### What Is A Graph?
+
+Every graph has **nodes** (points) connected by **edges** (connections).
+
+| Real World | Nodes | Edges |
+|---|---|---|
+| Road map | Cities | Roads |
+| Social network | People | Friendships |
+| Web | Pages | Links |
+
+---
+
+### Types Of Graphs
+
+| Type | Meaning | Example |
+|---|---|---|
+| Undirected | A—B means both directions | Facebook friends |
+| Directed | A→B means one direction only | Twitter follows |
+| Weighted | Edges have costs | Road distances |
+| Unweighted | All edges equal | Social connections |
+| DAG | Directed + no cycles | Course prerequisites |
+
+---
+
+### Terminology
+
+| Term | Meaning |
+|---|---|
+| Node / Vertex | A point in the graph |
+| Edge | A connection between two nodes |
+| Degree | Number of edges on a node |
+| In-degree | Edges coming IN (directed) |
+| Out-degree | Edges going OUT (directed) |
+| Path | Sequence of nodes connected by edges |
+| Cycle | Path that starts and ends at same node |
+| Neighbour | Node directly connected by one edge |
+
+---
+
+### Adjacency List vs Matrix
+
+#### ✅ Adjacency List (preferred)
+
+```java
+List<List<Integer>> adj = new ArrayList<>();
+for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+
+// Add undirected edge 0-1
+adj.get(0).add(1);
+adj.get(1).add(0);
+```
+
+- Space: **O(V + E)** — efficient for sparse graphs
+- Use: **almost always** ✅
+
+#### Adjacency Matrix
+
+```java
+int[][] matrix = new int[n][n];
+matrix[0][1] = 1;
+matrix[1][0] = 1;  // undirected
+```
+
+- Space: **O(V²)** — wastes memory for sparse graphs
+- Use: dense graphs, O(1) edge lookup needed
+
+#### Weighted Graph
+
+```java
+List<List<int[]>> adj = new ArrayList<>();
+// Each entry: [neighbour, weight]
+adj.get(0).add(new int[]{1, 5});  // edge 0→1 weight 5
+```
+
+---
+
+### Building Adjacency List From Edge List
+
+```java
+List<List<Integer>> adj = new ArrayList<>();
+for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+for (int[] e : edges) {
+    adj.get(e[0]).add(e[1]);
+    adj.get(e[1]).add(e[0]);  // undirected: both directions
+}
+```
+
+---
+
+## 📌 Phase 2 — Core Traversals
+
+---
+
+### BFS (Breadth-First Search)
+
+Explores **level by level** — like ripples in water. Uses a **Queue (FIFO)**.
+Gives **shortest path** in unweighted graphs.
+> ⚠️ Mark visited **BEFORE** adding to queue, not after polling.
+
+#### BFS Template
+
+```java
+void bfs(int start, List<List<Integer>> adj, int n) {
+    boolean[] visited = new boolean[n];
+    Queue<Integer> q = new LinkedList<>();
+    visited[start] = true;
+    q.add(start);
+
+    while (!q.isEmpty()) {
+        int node = q.poll();
+        // process node
+        for (int neighbour : adj.get(node)) {
+            if (!visited[neighbour]) {
+                visited[neighbour] = true;   // mark BEFORE adding
+                q.add(neighbour);
+            }
+        }
+    }
+}
+```
+
+#### BFS With Distance Tracking
+
+```java
+int[] dist = new int[n];
+Arrays.fill(dist, -1);
+dist[start] = 0;
+q.add(start);
+
+while (!q.isEmpty()) {
+    int node = q.poll();
+    for (int neighbour : adj.get(node)) {
+        if (dist[neighbour] == -1) {
+            dist[neighbour] = dist[node] + 1;
+            q.add(neighbour);
+        }
+    }
+}
+```
+
+#### BFS Level By Level (Step Counting)
+
+```java
+while (!q.isEmpty()) {
+    int size = q.size();           // snapshot of current level
+    for (int i = 0; i < size; i++) {
+        int node = q.poll();
+        // process
+    }
+    steps++;                       // one full level = one step
+}
+```
+
+---
+
+### 1. Number of Islands 🟡
+> [LeetCode #200](https://leetcode.com/problems/number-of-islands/)
+
+Count connected groups of `'1'` cells in a grid.
+
+**Key Insight:** Every cell = one node. Answer = number of connected components of `'1'` cells.
+
+| Step | Answer |
+|---|---|
+| **State** | `visited[r][c]` = has this cell been processed? |
+| **Recurrence** | BFS from each unvisited `'1'`, spread to all connected `'1'`s |
+| **Base** | Each unvisited `'1'` in outer loop = new island |
+| **Answer** | Count of BFS starts |
+
+```java
+class Solution {
+    public int numIslands(char[][] grid) {
+        int rows = grid.length, cols = grid[0].length;
+        boolean[][] visited = new boolean[rows][cols];
+        int[][] dirs = {{-1,0},{1,0},{0,-1},{0,1}};
+        int islands = 0;
+
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == '1' && !visited[r][c]) {
+                    islands++;
+                    visited[r][c] = true;
+                    Queue<int[]> q = new LinkedList<>();
+                    q.add(new int[]{r, c});
+                    while (!q.isEmpty()) {
+                        int[] curr = q.poll();
+                        for (int[] d : dirs) {
+                            int nr = curr[0]+d[0], nc = curr[1]+d[1];
+                            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols
+                                && grid[nr][nc] == '1' && !visited[nr][nc]) {
+                                visited[nr][nc] = true;
+                                q.add(new int[]{nr, nc});
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return islands;
+    }
+}
+```
+
+---
+
+### 2. Rotting Oranges 🟡 — Multi-Source BFS
+> [LeetCode #994](https://leetcode.com/problems/rotting-oranges/)
+
+All rotten oranges spread simultaneously. Find minimum minutes until no fresh oranges remain.
+
+**Key Insight — Multi-Source BFS:** Add ALL rotten oranges to queue at minute=0. Single-source BFS gives wrong time when multiple sources spread simultaneously.
+
+| Step | Answer |
+|---|---|
+| **State** | `grid[r][c]` value + `fresh` count |
+| **Recurrence** | Each level rots all adjacent fresh oranges |
+| **Base** | All rotten oranges in queue at minute=0 |
+| **Answer** | `fresh == 0 ? minutes : -1` |
+
+```java
+class Solution {
+    public int orangesRotting(int[][] grid) {
+        int rows = grid.length, cols = grid[0].length;
+        Queue<int[]> q = new LinkedList<>();
+        int fresh = 0;
+        int[][] dirs = {{-1,0},{1,0},{0,-1},{0,1}};
+
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == 2) q.add(new int[]{r, c});
+                if (grid[r][c] == 1) fresh++;
+            }
+
+        int minutes = 0;
+        while (!q.isEmpty() && fresh > 0) {
+            int size = q.size();
+            for (int i = 0; i < size; i++) {
+                int[] curr = q.poll();
+                for (int[] d : dirs) {
+                    int nr = curr[0]+d[0], nc = curr[1]+d[1];
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols
+                        && grid[nr][nc] == 1) {
+                        grid[nr][nc] = 2;
+                        fresh--;
+                        q.add(new int[]{nr, nc});
+                    }
+                }
+            }
+            minutes++;
+        }
+        return fresh == 0 ? minutes : -1;
+    }
+}
+```
+
+---
+
+### 3. Word Ladder 🔴 — Implicit Graph BFS
+> [LeetCode #127](https://leetcode.com/problems/word-ladder/)
+
+Find shortest transformation sequence, changing one letter at a time.
+
+**Key Insight — Implicit Graph:** Graph is NOT given — edges are built on the fly. Nodes = words. Edges = two words differing by exactly one letter.
+
+> ⚠️ Use `Set` (not `List`) for O(1) lookup. Remove word from set = mark visited.
+
+| Step | Answer |
+|---|---|
+| **State** | Current word + steps taken |
+| **Recurrence** | Try all 1-letter changes, add valid words to queue |
+| **Base** | `beginWord` in queue, steps=1 |
+| **Answer** | `steps+1` when `endWord` found |
+
+```java
+class Solution {
+    public int ladderLength(String beginWord, String endWord, List<String> wordList) {
+        Set<String> wordSet = new HashSet<>(wordList);
+        if (!wordSet.contains(endWord)) return 0;
+
+        Queue<String> q = new LinkedList<>();
+        q.add(beginWord);
+        wordSet.remove(beginWord);
+        int steps = 1;
+
+        while (!q.isEmpty()) {
+            int size = q.size();
+            for (int i = 0; i < size; i++) {
+                String word = q.poll();
+                char[] chars = word.toCharArray();
+                for (int j = 0; j < chars.length; j++) {
+                    char orig = chars[j];
+                    for (char c = 'a'; c <= 'z'; c++) {
+                        chars[j] = c;
+                        String newWord = new String(chars);
+                        if (newWord.equals(endWord)) return steps + 1;
+                        if (wordSet.contains(newWord)) {
+                            wordSet.remove(newWord);
+                            q.add(newWord);
+                        }
+                    }
+                    chars[j] = orig;
+                }
+            }
+            steps++;
+        }
+        return 0;
+    }
+}
+```
+
+---
+
+### DFS (Depth-First Search)
+
+Goes as **deep as possible** before backtracking. Uses **Stack or Recursion**.
+Better for: cycle detection, topological sort, exploring all paths.
+
+#### DFS Template — Recursive
+
+```java
+void dfs(int node, boolean[] visited, List<List<Integer>> adj) {
+    visited[node] = true;
+    for (int neighbour : adj.get(node))
+        if (!visited[neighbour])
+            dfs(neighbour, visited, adj);
+}
+```
+
+#### DFS Template — Iterative
+
+```java
+Stack<Integer> stack = new Stack<>();
+stack.push(start);
+while (!stack.isEmpty()) {
+    int node = stack.pop();
+    if (visited[node]) continue;
+    visited[node] = true;
+    for (int neighbour : adj.get(node))
+        if (!visited[neighbour])
+            stack.push(neighbour);
+}
+```
+
+---
+
+### 4. Clone Graph 🟡
+> [LeetCode #133](https://leetcode.com/problems/clone-graph/)
+
+Deep copy a graph — new node objects, same structure.
+
+**Key Insight:** `HashMap<OriginalNode, ClonedNode>` prevents infinite loops on cycles. Save clone to map **BEFORE** exploring neighbours.
+
+| Step | Answer |
+|---|---|
+| **State** | `map[original]` = its clone |
+| **Recurrence** | `clone.neighbors = [cloneGraph(n) for each n]` |
+| **Base** | `map.containsKey(node)` → return existing clone |
+| **Answer** | Return clone of starting node |
+
+```java
+class Solution {
+    Map<Node, Node> map = new HashMap<>();
+
+    public Node cloneGraph(Node node) {
+        if (node == null) return null;
+        if (map.containsKey(node)) return map.get(node);
+
+        Node clone = new Node(node.val);
+        map.put(node, clone);  // save BEFORE exploring
+
+        for (Node neighbour : node.neighbors)
+            clone.neighbors.add(cloneGraph(neighbour));
 
         return clone;
     }
 }
+```
 
-────────────────────
+---
 
-5. Cycle Detection
+### 5. Cycle Detection
 
-Undirected Graph — Parent Tracking
+#### Undirected Graph — Parent Tracking
 
-Cycle found when: visited neighbour ≠ parent
-(Parent = node we came FROM — normal to see it, ignore)
+> Cycle found when: visited neighbour ≠ parent
 
+```java
 boolean hasCycle(int n, List<List<Integer>> adj) {
     boolean[] visited = new boolean[n];
     for (int i = 0; i < n; i++)
@@ -20,8 +409,7 @@ boolean hasCycle(int n, List<List<Integer>> adj) {
     return false;
 }
 
-boolean dfs(int node, int parent, boolean[] visited,
-            List<List<Integer>> adj) {
+boolean dfs(int node, int parent, boolean[] visited, List<List<Integer>> adj) {
     visited[node] = true;
     for (int neighbour : adj.get(node)) {
         if (!visited[neighbour]) {
@@ -30,16 +418,19 @@ boolean dfs(int node, int parent, boolean[] visited,
     }
     return false;
 }
+```
 
-Directed Graph — 3-Color Marking
+#### Directed Graph — 3-Color Marking
 
-WHITE (0) = never visited
-GRAY  (1) = currently on DFS path right now
-BLACK (2) = fully explored, safe
+| Color | Meaning |
+|---|---|
+| WHITE (0) | Never visited |
+| GRAY (1) | Currently on DFS path right now |
+| BLACK (2) | Fully explored, safe |
 
-GRAY node reached = looped back to current path = CYCLE ✅
-BLACK node reached = already proven safe, skip ✅
+> **GRAY node reached = cycle. BLACK node reached = safe, skip.**
 
+```java
 boolean hasCycle(int n, List<List<Integer>> adj) {
     int[] color = new int[n];
     for (int i = 0; i < n; i++)
@@ -59,60 +450,35 @@ boolean dfs(int node, int[] color, List<List<Integer>> adj) {
     color[node] = 2;  // BLACK
     return false;
 }
+```
 
-❓ Why Different Algorithms?
+#### LeetCode Application — Course Schedule 🟡
+> [LeetCode #207](https://leetcode.com/problems/course-schedule/)
 
-┌────────────┬──────────────────┬───────────────────┐
-│            │ Undirected       │ Directed          │
-├────────────┼──────────────────┼───────────────────┤
-│ Track      │ parent node      │ 3-color           │
-├────────────┼──────────────────┼───────────────────┤
-│ Cycle when │ visited ≠ parent │ reach GRAY node   │
-├────────────┼──────────────────┼───────────────────┤
-│ Why        │ edges are mutual │ edges are one-way │
-└────────────┴──────────────────┴───────────────────┘
-
-LeetCode Application — Course Schedule 🟡
-
-LeetCode #207
-
+```
 Can you finish all courses without circular prerequisites?
 = Does directed prerequisite graph have NO cycle?
 
 return !hasCycle(numCourses, adj)
+```
 
-────────────────────
+---
 
-6. Bipartite Checking 🟡
-
-LeetCode #785
+### 6. Bipartite Checking 🟡
+> [LeetCode #785](https://leetcode.com/problems/is-graph-bipartite/)
 
 Can all nodes be split into two groups where no edge connects same-group nodes?
 
-Key Insight — 2-Coloring
+**Key Insight — 2-Coloring:** Color every node RED or BLUE. Neighbours must have opposite colors. Conflict = not bipartite. Odd-length cycles are always NOT bipartite.
 
-Color every node RED or BLUE.
-Neighbours must have OPPOSITE colors.
-Conflict = not bipartite.
+| Step | Answer |
+|---|---|
+| **State** | `color[node]` = 1 (RED), -1 (BLUE), 0 (uncolored) |
+| **Recurrence** | `color[neighbour] = -color[node]` |
+| **Base** | First node of each component = RED |
+| **Answer** | No conflict found → true |
 
-Odd-length cycle = always NOT bipartite.
-
-4-Step Breakdown
-
-┌────────────┬─────────────────────────────────────────────────┐
-│ Step       │ Answer                                          │
-├────────────┼─────────────────────────────────────────────────┤
-│ State      │ color[node] = 1 (RED), -1 (BLUE), 0 (uncolored) │
-├────────────┼─────────────────────────────────────────────────┤
-│ Recurrence │ color[neighbour] = -color[node]                 │
-├────────────┼─────────────────────────────────────────────────┤
-│ Base       │ First node of each component = RED              │
-├────────────┼─────────────────────────────────────────────────┤
-│ Answer     │ No conflict found → true                        │
-└────────────┴─────────────────────────────────────────────────┘
-
-Solution
-
+```java
 class Solution {
     public boolean isBipartite(int[][] graph) {
         int n = graph.length;
@@ -144,17 +510,17 @@ class Solution {
         return true;
     }
 }
+```
 
-────────────────────
+---
 
-7. Connected Components
+### 7. Connected Components
 
 Count how many disconnected groups exist in the graph.
 
-Key Insight
+**Key Insight:** Each new BFS/DFS from an unvisited node = one new component.
 
-Each new BFS/DFS from an unvisited node = one new component. ✅
-
+```java
 int countComponents(int n, int[][] edges) {
     List<List<Integer>> adj = new ArrayList<>();
     for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
@@ -181,48 +547,45 @@ void dfs(int node, boolean[] visited, List<List<Integer>> adj) {
         if (!visited[neighbour])
             dfs(neighbour, visited, adj);
 }
+```
 
-────────────────────
+---
 
-📊 Phase 2 Pattern Summary
+## 📊 Phase 2 — Pattern Summary
 
-┌──────────────────────┬────────────────────┬────────────────────────────────────┐
-│ Problem              │ Algorithm          │ Key Idea                           │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Number of Islands    │ BFS                │ Count components in grid           │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Rotting Oranges      │ Multi-source BFS   │ All sources at once, level=minute  │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Word Ladder          │ Implicit graph BFS │ Build edges on the fly, Set lookup │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Clone Graph          │ DFS + HashMap      │ Save clone before exploring        │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Cycle (undirected)   │ DFS                │ Track parent                       │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Cycle (directed)     │ DFS 3-color        │ GRAY=cycle, BLACK=safe             │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Bipartite            │ BFS 2-color        │ Conflict = not bipartite           │
-├──────────────────────┼────────────────────┼────────────────────────────────────┤
-│ Connected Components │ BFS/DFS            │ Count fresh starts                 │
-└──────────────────────┴────────────────────┴────────────────────────────────────┘
+| Problem | Algorithm | Key Idea |
+|---|---|---|
+| Number of Islands | BFS | Count grid components |
+| Rotting Oranges | Multi-source BFS | All sources at once, level=minute |
+| Word Ladder | Implicit graph BFS | Build edges on the fly, Set lookup |
+| Clone Graph | DFS + HashMap | Save clone before exploring |
+| Cycle (undirected) | DFS + parent | visited ≠ parent → cycle |
+| Cycle (directed) | DFS 3-color | GRAY=cycle, BLACK=safe |
+| Bipartite | BFS 2-color | Conflict = not bipartite |
+| Connected Components | BFS/DFS | Count fresh starts |
 
-BFS vs DFS Quick Reference
+### BFS vs DFS — Quick Reference
 
-BFS ✅:                    DFS ✅: Shortest path              Cycle detection Level-by-level             Topological sort Multi-source spread        Explore all paths Closest nodes first        Tree traversals
+| BFS ✅ | DFS ✅ |
+|---|---|
+| Shortest path | Cycle detection |
+| Level-by-level traversal | Topological sort |
+| Multi-source spreading | Explore all paths |
+| Closest nodes first | Tree traversals |
 
-────────────────────
+---
 
-✅ Phase 1-2 Completion Checklist
+## ✅ Phase 1-2 Completion Checklist
 
-✓ Graph types and representations
-✓ Adjacency list building
-✓ BFS template + distance tracking
-✓ Multi-source BFS (Rotting Oranges)
-✓ Implicit graph BFS (Word Ladder)
-✓ DFS template (recursive + iterative)
-✓ Clone Graph (DFS + HashMap)
-✓ Cycle detection — undirected (parent) + directed (3-color)
-✓ Bipartite checking (2-coloring)
-✓ Connected components
+- [x] Graph types and representations
+- [x] Adjacency list building
+- [x] BFS template + distance tracking
+- [x] Multi-source BFS
+- [x] Implicit graph BFS
+- [x] DFS template (recursive + iterative)
+- [x] Clone Graph (DFS + HashMap)
+- [x] Cycle detection — undirected (parent) + directed (3-color)
+- [x] Bipartite checking (2-coloring)
+- [x] Connected components
 
-────────────────────
+---
