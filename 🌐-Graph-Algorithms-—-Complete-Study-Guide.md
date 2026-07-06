@@ -589,3 +589,293 @@ void dfs(int node, boolean[] visited, List<List<Integer>> adj) {
 - [x] Connected components
 
 ---
+
+## 📌 Phase 3 — Grid Graphs
+
+---
+
+### Grid Graph Recap
+
+```
+Every cell [r][c] = one node.
+Edges = adjacent cells (up/down/left/right).
+Node index = r * cols + c  (to convert 2D → 1D if needed).
+
+int[][] dirs = {{-1,0},{1,0},{0,-1},{0,1}};  // standard 4-direction array
+```
+
+---
+
+### 1. 01 Matrix 🟡
+> [LeetCode #542](https://leetcode.com/problems/01-matrix/)
+
+Find distance of each cell to its nearest `0`.
+
+#### ❓ Why Not BFS From Each `1`?
+
+```
+BFS from every '1' cell = O(n²) per cell = O(n⁴) total → TLE ❌
+
+Reverse: BFS from ALL '0' cells simultaneously.
+First time BFS reaches a '1' = shortest distance from any '0'. ✅
+Same trick as Rotting Oranges.
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `dist[r][c]` = shortest distance to nearest 0 |
+| **Recurrence** | `dist[nr][nc] = dist[curr] + 1` if shorter |
+| **Base** | All `0` cells → `dist=0` in queue. All `1` cells → `dist=∞` |
+| **Answer** | Return `dist` grid |
+
+#### Solution
+
+```java
+class Solution {
+    public int[][] updateMatrix(int[][] mat) {
+        int rows = mat.length, cols = mat[0].length;
+        int[][] dist = new int[rows][cols];
+        int[][] dirs = {{-1,0},{1,0},{0,-1},{0,1}};
+        Queue<int[]> q = new LinkedList<>();
+
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                if (mat[r][c] == 0) {
+                    dist[r][c] = 0;
+                    q.add(new int[]{r, c});
+                } else {
+                    dist[r][c] = Integer.MAX_VALUE;
+                }
+            }
+
+        while (!q.isEmpty()) {
+            int[] curr = q.poll();
+            for (int[] d : dirs) {
+                int nr = curr[0]+d[0], nc = curr[1]+d[1];
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                    if (dist[curr[0]][curr[1]] + 1 < dist[nr][nc]) {
+                        dist[nr][nc] = dist[curr[0]][curr[1]] + 1;
+                        q.add(new int[]{nr, nc});
+                    }
+                }
+            }
+        }
+        return dist;
+    }
+}
+```
+
+#### Trace
+
+```
+mat:          dist (start):     dist (final):
+0 0 0         0  0  0           0  0  0
+0 1 0         0  ∞  0           0  1  0
+1 1 1         ∞  ∞  ∞           1  2  1
+
+BFS from all 0s simultaneously:
+  (1,1) reached from (0,1),(1,0),(1,2) → dist=1
+  (2,0),(2,2) reached from row 1       → dist=1
+  (2,1) reached from (2,0) or (2,2)    → dist=2 ✅
+```
+
+---
+
+### 2. Flood Fill 🟡
+> [LeetCode #733](https://leetcode.com/problems/flood-fill/)
+
+Starting from a cell, recolor all connected cells with the same original color.
+
+#### Key Insight
+
+```
+Recoloring = marking visited.
+After image[r][c] = newColor, revisiting it fails the
+originalColor check → stops naturally. No visited[] needed. ✅
+
+Edge case: if originalColor == newColor → return immediately (infinite loop otherwise).
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `image[r][c]` value |
+| **Recurrence** | DFS to all 4 neighbours with same original color |
+| **Base** | Out of bounds or wrong color → stop |
+| **Answer** | Return modified image |
+
+#### Solution
+
+```java
+class Solution {
+    public int[][] floodFill(int[][] image, int sr, int sc, int color) {
+        int originalColor = image[sr][sc];
+        if (originalColor == color) return image;  // edge case
+        dfs(image, sr, sc, originalColor, color);
+        return image;
+    }
+
+    void dfs(int[][] image, int r, int c, int originalColor, int newColor) {
+        if (r < 0 || r >= image.length ||
+            c < 0 || c >= image[0].length ||
+            image[r][c] != originalColor) return;
+
+        image[r][c] = newColor;   // recolor = mark visited
+
+        dfs(image, r-1, c, originalColor, newColor);
+        dfs(image, r+1, c, originalColor, newColor);
+        dfs(image, r, c-1, originalColor, newColor);
+        dfs(image, r, c+1, originalColor, newColor);
+    }
+}
+```
+
+#### Trace
+
+```
+image:          Start (1,1), originalColor=1, newColor=2
+1 1 1
+1 1 0
+1 0 1
+
+DFS from (1,1):
+  (1,1)→2, (0,1)→2, (0,0)→2, (0,2)→2
+  (1,0)→2, (2,0)→2
+  (1,2)=0  → STOP (wrong color)
+  (2,1)=0  → STOP (wrong color)
+
+Final:
+2 2 2
+2 2 0
+2 0 1  ✅
+```
+
+---
+
+### 3. Pacific Atlantic Water Flow 🔴
+> [LeetCode #417](https://leetcode.com/problems/pacific-atlantic-water-flow/)
+
+Find all cells whose water can flow to both the Pacific and Atlantic oceans.
+
+```
+Pacific  touches: top row + left column
+Atlantic touches: bottom row + right column
+Water flows: high → low (or equal height)
+```
+
+#### ❓ Why Reverse Direction?
+
+```
+Naive: for each cell, BFS to see if it reaches each ocean → O(n⁴) ❌
+
+Reverse: BFS FROM ocean borders INTO land (uphill, height ≥ current)
+  Pacific BFS  → marks all cells that CAN reach Pacific
+  Atlantic BFS → marks all cells that CAN reach Atlantic
+  Answer       → cells marked by BOTH ✅  O(n²)
+```
+
+#### ❓ Why ≥ Instead Of ≤?
+
+```
+Normal:  water flows cell→ocean  (need next height ≤ current)
+Reverse: ocean "flows" into land (need next height ≥ current)
+
+The condition flips when you reverse direction. ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `pacific[r][c]`, `atlantic[r][c]` = can reach this ocean? |
+| **Recurrence** | BFS to neighbours with `height ≥ current height` |
+| **Base** | All border cells of each ocean = true, added to queue |
+| **Answer** | Cells where `pacific[r][c] && atlantic[r][c]` |
+
+#### Solution
+
+```java
+class Solution {
+    int[][] dirs = {{-1,0},{1,0},{0,-1},{0,1}};
+
+    public List<List<Integer>> pacificAtlantic(int[][] heights) {
+        int rows = heights.length, cols = heights[0].length;
+        boolean[][] pacific  = new boolean[rows][cols];
+        boolean[][] atlantic = new boolean[rows][cols];
+        Queue<int[]> pacQueue = new LinkedList<>();
+        Queue<int[]> atlQueue = new LinkedList<>();
+
+        for (int r = 0; r < rows; r++) {
+            pacific[r][0] = true;       pacQueue.add(new int[]{r, 0});
+            atlantic[r][cols-1] = true; atlQueue.add(new int[]{r, cols-1});
+        }
+        for (int c = 0; c < cols; c++) {
+            pacific[0][c] = true;       pacQueue.add(new int[]{0, c});
+            atlantic[rows-1][c] = true; atlQueue.add(new int[]{rows-1, c});
+        }
+
+        bfs(pacQueue, pacific, heights, rows, cols);
+        bfs(atlQueue, atlantic, heights, rows, cols);
+
+        List<List<Integer>> result = new ArrayList<>();
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+                if (pacific[r][c] && atlantic[r][c])
+                    result.add(Arrays.asList(r, c));
+
+        return result;
+    }
+
+    void bfs(Queue<int[]> q, boolean[][] visited,
+             int[][] heights, int rows, int cols) {
+        while (!q.isEmpty()) {
+            int[] curr = q.poll();
+            for (int[] d : dirs) {
+                int nr = curr[0]+d[0], nc = curr[1]+d[1];
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols
+                    && !visited[nr][nc]
+                    && heights[nr][nc] >= heights[curr[0]][curr[1]]) {
+                    visited[nr][nc] = true;
+                    q.add(new int[]{nr, nc});
+                }
+            }
+        }
+    }
+}
+```
+
+---
+
+## 📊 Phase 3 — Pattern Summary
+
+| Problem | Algorithm | Key Trick |
+|---|---|---|
+| 01 Matrix | Multi-source BFS | BFS from all 0s, not from each 1 |
+| Flood Fill | DFS | Recolor = mark visited, no visited[] needed |
+| Pacific Atlantic | Two BFS | Reverse direction, height ≥ current |
+
+### The Reverse BFS Pattern
+
+```
+When "find cells that can reach X" is slow:
+  → Reverse it: "BFS from X, find reachable cells"
+  → Condition flips (≤ becomes ≥, or vice versa)
+
+Used in:
+  01 Matrix        → BFS from 0s instead of from 1s
+  Rotting Oranges  → BFS from rotten instead of from fresh
+  Pacific Atlantic → BFS from oceans instead of from cells
+```
+
+---
+
+## ✅ Phase 3 Completion Checklist
+
+- [x] 01 Matrix (reverse multi-source BFS)
+- [x] Flood Fill (DFS recoloring)
+- [x] Pacific Atlantic Water Flow (two reverse BFS)
+
+---
