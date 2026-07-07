@@ -1256,3 +1256,493 @@ Negative cycle:    relax n times → if dist still changes = cycle
 - [x] Minimum Cost Path in Grid (#1368)
 
 ---
+
+## 📌 Phase 5 — Advanced Graph Algorithms
+
+---
+
+### 1. Topological Sort
+
+Order nodes in a DAG so that for every edge A→B, A comes **before** B.
+Only works on DAGs — cycles = no valid ordering.
+
+#### ❓ When To Use?
+
+```
+Any time you have DEPENDENCIES:
+  Course prerequisites, build systems, task ordering, package managers.
+```
+
+#### Kahn's Algorithm (BFS-based)
+
+**Key concept — in-degree:** number of edges pointing INTO a node.
+Node with `in-degree=0` → no prerequisites → safe to process first.
+
+```
+Algorithm:
+  1. Find all nodes with in-degree=0 → add to queue
+  2. Pop node → add to result
+  3. Decrease in-degree of neighbours
+  4. If neighbour's in-degree becomes 0 → add to queue
+  5. If result.size() < n → cycle exists
+```
+
+```java
+List<Integer> topoSort(int n, int[][] edges) {
+    List<List<Integer>> adj = new ArrayList<>();
+    int[] inDegree = new int[n];
+    for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+    for (int[] e : edges) { adj.get(e[0]).add(e[1]); inDegree[e[1]]++; }
+
+    Queue<Integer> q = new LinkedList<>();
+    for (int i = 0; i < n; i++) if (inDegree[i] == 0) q.add(i);
+
+    List<Integer> result = new ArrayList<>();
+    while (!q.isEmpty()) {
+        int node = q.poll();
+        result.add(node);
+        for (int neighbour : adj.get(node)) {
+            inDegree[neighbour]--;
+            if (inDegree[neighbour] == 0) q.add(neighbour);
+        }
+    }
+    return result.size() == n ? result : new ArrayList<>();  // empty = cycle
+}
+```
+
+#### DFS-based Topological Sort
+
+```
+Add node to STACK after ALL descendants are explored.
+Pop stack = reverse post-order = topological order. ✅
+```
+
+```java
+void dfs(int node, boolean[] visited, Stack<Integer> stack,
+         List<List<Integer>> adj) {
+    visited[node] = true;
+    for (int neighbour : adj.get(node))
+        if (!visited[neighbour])
+            dfs(neighbour, visited, stack, adj);
+    stack.push(node);  // add AFTER all descendants
+}
+
+List<Integer> topoSort(int n, List<List<Integer>> adj) {
+    boolean[] visited = new boolean[n];
+    Stack<Integer> stack = new Stack<>();
+    for (int i = 0; i < n; i++)
+        if (!visited[i]) dfs(i, visited, stack, adj);
+    List<Integer> result = new ArrayList<>();
+    while (!stack.isEmpty()) result.add(stack.pop());
+    return result;
+}
+```
+
+#### LeetCode — Course Schedule II 🟡
+> [LeetCode #210](https://leetcode.com/problems/course-schedule-ii/)
+
+```
+Return valid order to take all courses. Return [] if impossible (cycle).
+= Return topological sort. Return [] if cycle detected.
+```
+
+```java
+class Solution {
+    public int[] findOrder(int numCourses, int[][] prerequisites) {
+        List<List<Integer>> adj = new ArrayList<>();
+        int[] inDegree = new int[numCourses];
+        for (int i = 0; i < numCourses; i++) adj.add(new ArrayList<>());
+        for (int[] p : prerequisites) { adj.get(p[1]).add(p[0]); inDegree[p[0]]++; }
+
+        Queue<Integer> q = new LinkedList<>();
+        for (int i = 0; i < numCourses; i++) if (inDegree[i] == 0) q.add(i);
+
+        int[] result = new int[numCourses];
+        int idx = 0;
+        while (!q.isEmpty()) {
+            int course = q.poll();
+            result[idx++] = course;
+            for (int next : adj.get(course)) {
+                inDegree[next]--;
+                if (inDegree[next] == 0) q.add(next);
+            }
+        }
+        return idx == numCourses ? result : new int[]{};
+    }
+}
+```
+
+#### Kahn's vs DFS
+
+| | Kahn's (BFS) | DFS |
+|---|---|---|
+| **Approach** | Process in-degree=0 nodes | Post-order + reverse |
+| **Cycle detection** | `result.size() < n` | 3-color marking |
+| **Better for** | Level-by-level processing | Natural recursion |
+
+---
+
+### 2. Union-Find (DSU)
+
+Track which items belong to the same group. Merge groups efficiently.
+
+#### Two Operations
+
+```
+find(x)   → which group does x belong to? (returns root)
+union(x,y) → merge groups of x and y
+```
+
+#### ❓ Why Path Compression?
+
+```
+Without it: find() can take O(n) for a tall chain.
+With it:    every node points directly to root after find().
+            Next call = O(1). ✅
+```
+
+#### ❓ Why Union By Rank?
+
+```
+Always attach smaller tree under larger tree.
+Prevents tall trees from forming.
+Keeps find() fast even before path compression kicks in. ✅
+```
+
+#### Full DSU Implementation
+
+```java
+class DSU {
+    int[] parent, rank;
+
+    DSU(int n) {
+        parent = new int[n];
+        rank   = new int[n];
+        for (int i = 0; i < n; i++) parent[i] = i;
+    }
+
+    int find(int x) {
+        if (parent[x] != x)
+            parent[x] = find(parent[x]);  // path compression
+        return parent[x];
+    }
+
+    boolean union(int x, int y) {
+        int rx = find(x), ry = find(y);
+        if (rx == ry) return false;  // already same group
+
+        if (rank[rx] < rank[ry])      parent[rx] = ry;
+        else if (rank[rx] > rank[ry]) parent[ry] = rx;
+        else { parent[ry] = rx; rank[rx]++; }
+
+        return true;
+    }
+
+    boolean connected(int x, int y) { return find(x) == find(y); }
+}
+```
+
+#### Cycle Detection With DSU
+
+```java
+boolean hasCycle(int n, int[][] edges) {
+    DSU dsu = new DSU(n);
+    for (int[] edge : edges)
+        if (!dsu.union(edge[0], edge[1])) return true;  // already connected = cycle
+    return false;
+}
+```
+
+#### LeetCode — Number of Provinces 🟡
+> [LeetCode #547](https://leetcode.com/problems/number-of-provinces/)
+
+```java
+class Solution {
+    public int findCircleNum(int[][] isConnected) {
+        int n = isConnected.length;
+        DSU dsu = new DSU(n);
+        for (int i = 0; i < n; i++)
+            for (int j = i+1; j < n; j++)
+                if (isConnected[i][j] == 1) dsu.union(i, j);
+
+        int provinces = 0;
+        for (int i = 0; i < n; i++)
+            if (dsu.find(i) == i) provinces++;
+        return provinces;
+    }
+}
+```
+
+#### DSU vs BFS/DFS
+
+| | BFS/DFS | DSU |
+|---|---|---|
+| **Connected components** | ✅ | ✅ |
+| **Cycle detection** | ✅ | ✅ (simpler) |
+| **Dynamic connections** | ❌ slow | ✅ fast |
+| **Time per operation** | O(V+E) | ~O(1) |
+
+---
+
+### 3. Minimum Spanning Tree (MST)
+
+Connect ALL nodes with minimum total edge weight using exactly n-1 edges.
+
+#### Two Algorithms
+
+```
+Kruskal's: sort edges, add cheapest non-cycle edge → uses DSU
+Prim's:    grow tree from one node, always add cheapest connecting edge → uses PQ
+```
+
+---
+
+#### Kruskal's Algorithm
+
+```
+1. Sort ALL edges by weight
+2. For each edge: if endpoints NOT connected → add to MST
+3. Stop after n-1 edges
+```
+
+```java
+public int kruskalMST(int n, int[][] edges) {
+    // edges[i] = [u, v, weight]
+    DSU dsu = new DSU(n);
+    Arrays.sort(edges, (a, b) -> a[2] - b[2]);  // sort by weight
+
+    int totalWeight = 0, edgesUsed = 0;
+    for (int[] edge : edges) {
+        if (dsu.union(edge[0], edge[1])) {
+            totalWeight += edge[2];
+            if (++edgesUsed == n - 1) break;
+        }
+    }
+    return totalWeight;
+}
+```
+
+#### Prim's Algorithm
+
+```
+1. Start from any node
+2. Always add cheapest edge connecting tree to non-tree node
+3. Repeat until all nodes in tree
+```
+
+```java
+public int primMST(int n, List<List<int[]>> adj) {
+    boolean[] inMST = new boolean[n];
+    PriorityQueue<int[]> pq = new PriorityQueue<>((a,b) -> a[0]-b[0]);
+    pq.add(new int[]{0, 0});
+    int totalWeight = 0;
+
+    while (!pq.isEmpty()) {
+        int[] curr = pq.poll();
+        int weight = curr[0], node = curr[1];
+        if (inMST[node]) continue;
+        inMST[node] = true;
+        totalWeight += weight;
+        for (int[] edge : adj.get(node))
+            if (!inMST[edge[0]]) pq.add(new int[]{edge[1], edge[0]});
+    }
+    return totalWeight;
+}
+```
+
+#### LeetCode — Minimum Cost to Connect All Points 🟡
+> [LeetCode #1584](https://leetcode.com/problems/min-cost-to-connect-all-points/)
+
+```
+Connect all 2D points. Cost = Manhattan distance. Find minimum total cost.
+= Find MST where edge weight = |x1-x2| + |y1-y2|.
+```
+
+```java
+class Solution {
+    public int minCostConnectPoints(int[][] points) {
+        int n = points.length;
+        boolean[] inMST = new boolean[n];
+        int[] minDist = new int[n];
+        Arrays.fill(minDist, Integer.MAX_VALUE);
+        minDist[0] = 0;
+
+        PriorityQueue<int[]> pq = new PriorityQueue<>((a,b) -> a[0]-b[0]);
+        pq.add(new int[]{0, 0});
+        int totalCost = 0;
+
+        while (!pq.isEmpty()) {
+            int[] curr = pq.poll();
+            int cost = curr[0], u = curr[1];
+            if (inMST[u]) continue;
+            inMST[u] = true;
+            totalCost += cost;
+            for (int v = 0; v < n; v++) {
+                if (!inMST[v]) {
+                    int dist = Math.abs(points[u][0]-points[v][0])
+                             + Math.abs(points[u][1]-points[v][1]);
+                    if (dist < minDist[v]) {
+                        minDist[v] = dist;
+                        pq.add(new int[]{dist, v});
+                    }
+                }
+            }
+        }
+        return totalCost;
+    }
+}
+```
+
+#### Kruskal's vs Prim's
+
+| | Kruskal's | Prim's |
+|---|---|---|
+| **Approach** | Sort edges, skip cycles | Grow tree greedily |
+| **Data structure** | DSU | Priority Queue |
+| **Better for** | Sparse graphs | Dense graphs |
+| **Time** | O(E log E) | O((V+E) log V) |
+
+---
+
+### 4. Tarjan's SCC (Strongly Connected Components) 🔴
+
+Find all groups where every node can reach every other node in a directed graph.
+
+#### Key Concepts
+
+```
+disc[node] = discovery timestamp (when DFS first visited)
+low[node]  = lowest disc[] reachable from this subtree
+             (via tree edges AND back edges)
+
+SCC root: node where low[node] == disc[node]
+  → nothing in subtree reaches further back → complete SCC ✅
+```
+
+#### ❓ Why onStack[] Not visited[]?
+
+```
+When visiting an already-seen neighbour:
+  onStack=true  → back edge (part of current path) → update low[] ✅
+  onStack=false → cross edge (part of finished SCC) → skip ✅
+
+Without onStack check: we'd incorrectly merge separate SCCs.
+```
+
+#### Solution
+
+```java
+class TarjanSCC {
+    int[] disc, low;
+    boolean[] onStack;
+    Stack<Integer> stack;
+    List<List<Integer>> sccs;
+    int timer;
+
+    public List<List<Integer>> findSCCs(int n, List<List<Integer>> adj) {
+        disc = new int[n]; low = new int[n];
+        onStack = new boolean[n];
+        stack = new Stack<>();
+        sccs = new ArrayList<>();
+        Arrays.fill(disc, -1);
+        timer = 0;
+
+        for (int i = 0; i < n; i++)
+            if (disc[i] == -1) dfs(i, adj);
+
+        return sccs;
+    }
+
+    void dfs(int node, List<List<Integer>> adj) {
+        disc[node] = low[node] = timer++;
+        stack.push(node);
+        onStack[node] = true;
+
+        for (int neighbour : adj.get(node)) {
+            if (disc[neighbour] == -1) {
+                dfs(neighbour, adj);
+                low[node] = Math.min(low[node], low[neighbour]);
+            } else if (onStack[neighbour]) {
+                low[node] = Math.min(low[node], disc[neighbour]);
+            }
+        }
+
+        // SCC root found
+        if (low[node] == disc[node]) {
+            List<Integer> scc = new ArrayList<>();
+            while (true) {
+                int w = stack.pop();
+                onStack[w] = false;
+                scc.add(w);
+                if (w == node) break;
+            }
+            sccs.add(scc);
+        }
+    }
+}
+```
+
+#### Trace
+
+```
+Graph: 0→1→2→0, 2→3→4→3
+
+disc: [1,2,3,4,5]
+low:  [1,1,1,4,4]
+
+low[3]==disc[3]==4 → SCC root → pop {4,3} ✅
+low[0]==disc[0]==1 → SCC root → pop {2,1,0} ✅
+
+SCCs: {3,4} and {0,1,2} ✅
+```
+
+#### 4-Step Breakdown
+
+| Step | Answer |
+|---|---|
+| **State** | `disc[node]`, `low[node]`, `onStack[node]` |
+| **Recurrence** | `low[node] = min(low[node], low[child])` or `min(low[node], disc[backEdge])` |
+| **Base** | `disc[node] == -1` → unvisited |
+| **Answer** | When `low[node] == disc[node]` → pop stack → new SCC |
+
+---
+
+## 📊 Phase 5 — Pattern Summary
+
+| Algorithm | Use When | Key Structure |
+|---|---|---|
+| Topological Sort (Kahn's) | Order nodes in DAG | in-degree + Queue |
+| Topological Sort (DFS) | Order nodes in DAG | post-order Stack |
+| Union-Find (DSU) | Dynamic connectivity, cycle detection | parent[] + rank[] |
+| Kruskal's MST | Minimum spanning tree, sparse graph | DSU + sorted edges |
+| Prim's MST | Minimum spanning tree, dense graph | Priority Queue |
+| Tarjan's SCC | Find strongly connected components | disc[] + low[] + Stack |
+
+---
+
+## ✅ Phase 5 Completion Checklist
+
+- [x] Topological Sort — Kahn's (BFS) + DFS-based
+- [x] Course Schedule II (#210)
+- [x] Union-Find (DSU) — path compression + union by rank
+- [x] Number of Provinces (#547)
+- [x] MST — Kruskal's (DSU) + Prim's (PQ)
+- [x] Minimum Cost to Connect All Points (#1584)
+- [x] Tarjan's SCC — disc[], low[], onStack[]
+
+---
+
+> ## 🎉 Graph Study Guide Complete!
+> All 5 phases done. Push to GitHub!
+
+---
+
+────────────────────
+
+The entire Graph study guide is done! 🎉
+
+✅ Phase 1 — Foundations
+✅ Phase 2 — Core Traversals (BFS, DFS, Cycles, Bipartite)
+✅ Phase 3 — Grid Graphs
+✅ Phase 4 — Shortest Paths
+✅ Phase 5 — Advanced
